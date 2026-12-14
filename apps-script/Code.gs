@@ -86,7 +86,26 @@ function setMomSender(email) {
 
 function getMomSearchQuery_() {
   const sender = PropertiesService.getScriptProperties().getProperty('MOM_SENDER');
-  return sender ? `from:(${sender}) subject:MoM newer_than:16d` : 'in:sent subject:MoM newer_than:16d';
+  return sender ? `from:(${sender}) subject:MoM newer_than:2d` : 'in:sent subject:MoM newer_than:2d';
+}
+
+function getIgnoredSubjects_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('IGNORED_SUBJECTS');
+  return raw ? JSON.parse(raw) : [];
+}
+
+// Sheet menu: stop scanMoMEmails from ever filing tasks from emails whose
+// subject contains the given text (e.g. a MoM sent twice by mistake).
+function ignoreMomSubject() {
+  const ui = SpreadsheetApp.getUi();
+  const res = ui.prompt('Ignore MoM emails', 'Paste part of the subject (e.g. "D2C App launch - 3 Sep"). Emails whose subject contains it will never be scanned:', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  const text = res.getResponseText().trim().toLowerCase();
+  if (!text) return;
+  const list = getIgnoredSubjects_();
+  if (list.indexOf(text) === -1) list.push(text);
+  PropertiesService.getScriptProperties().setProperty('IGNORED_SUBJECTS', JSON.stringify(list));
+  ui.alert('Done - those emails will be skipped from now on.');
 }
 
 function getSpreadsheet_() {
@@ -329,6 +348,16 @@ function scanMoMEmails() {
   const tracker = ensureSheet_(ss, TRACKER_SHEET, TRACKER_HEADERS);
   const headerRow = getHeaderRow_(tracker);
   const existingKeys = new Set(getColumnValues_(tracker, 'SourceKey').filter(String));
+  const ignoredSheet = ss.getSheetByName('Ignored');
+  if (ignoredSheet && ignoredSheet.getLastRow() > 0) {
+    ignoredSheet.getRange(1, 1, ignoredSheet.getLastRow(), 1).getValues().forEach(r => existingKeys.add(String(r[0])));
+  }
+  const ignoredSubjects = getIgnoredSubjects_();
+  const trackerRows = tracker.getDataRange().getValues();
+  const tOwner = trackerRows[0].indexOf('Owner');
+  const tTask = trackerRows[0].indexOf('Task');
+  const tMeeting = trackerRows[0].indexOf('Meeting');
+  const contentKeys = new Set(trackerRows.slice(1).map(r => `${r[tOwner]}||${r[tTask]}||${r[tMeeting]}`));
 
   // Read-only: what's already in Unmatched, used ONLY so the admin alert below
   // fires once per item. The scan still logs to Unmatched exactly as before.
@@ -341,6 +370,7 @@ function scanMoMEmails() {
   threads.forEach(thread => {
     thread.getMessages().forEach(message => {
       const subject = message.getSubject();
+      if (ignoredSubjects.some(s => subject.toLowerCase().indexOf(s) !== -1)) return;
       const meetingTitle = subject.replace(/^\s*MoM\s*[:\-]?\s*/i, '').trim() || subject;
       const momDate = message.getDate();
       const body = message.getPlainBody();
@@ -360,6 +390,10 @@ function scanMoMEmails() {
           logUnmatched_(ss, action.nameTag, action.task, meetingTitle, momDate);
           return;
         }
+
+        const contentKey = `${owner.name}||${action.task}||${meetingTitle}`;
+        if (contentKeys.has(contentKey)) return; // same MoM sent twice
+        contentKeys.add(contentKey);
 
         newRows.push(buildRowByHeaders_(headerRow, {
           TaskID: generateTaskId_(tracker),
@@ -853,6 +887,7 @@ function onOpen() {
     .addItem('Push unmatched tasks to Tracker', 'pushUnmatchedFromMenu')
     .addItem('Build adoption report', 'buildAdoptionReport')
     .addItem('Generate missing tokens', 'generateMissingTokens')
+    .addItem('Ignore a MoM email...', 'ignoreMomSubject')
     .addItem('Change admin password...', 'changeAdminPassword')
     .addToUi();
 }
@@ -1492,6 +1527,12 @@ function deleteTask_(payload) {
 
     for (let i = 1; i < data.length; i++) {
       if (data[i][col('TaskID')] !== payload.id) continue;
+      const sourceKey = data[i][col('SourceKey')];
+      if (sourceKey && String(sourceKey).indexOf('legacy:') !== 0) {
+        let ignored = ss.getSheetByName('Ignored');
+        if (!ignored) ignored = ss.insertSheet('Ignored');
+        ignored.appendRow([sourceKey]);
+      }
       tracker.deleteRow(i + 1);
       deleteCommentsForTask_(ss, payload.id);
       return { ok: true };
