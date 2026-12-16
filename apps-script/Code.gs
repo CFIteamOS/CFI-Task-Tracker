@@ -926,6 +926,10 @@ function onOpen() {
     .addItem('Preview month-end email (to me only)', 'previewMonthEndEmail')
     .addItem('Preview team digest (to me only)', 'previewTeamDigest')
     .addItem('Set OKR workbook...', 'setOkrWorkbook')
+    .addItem('Add people from the master list to Owners', 'addPeopleFromMaster')
+    .addItem('Open assessment...', 'openAssessment')
+    .addItem('Close assessment', 'closeAssessment')
+    .addItem('Build assessment report', 'buildAssessmentReport')
     .addItem('Generate missing tokens', 'generateMissingTokens')
     .addItem('Ignore a MoM email...', 'ignoreMomSubject')
     .addItem('Change admin password...', 'changeAdminPassword')
@@ -1254,6 +1258,9 @@ function doGet(e) {
   if (action === 'getTasks') return jsonOut_(getTasksForToken_(e.parameter.token));
   if (action === 'getTeam') return jsonOut_(getTeamView_(e.parameter.token, e.parameter.team));
   if (action === 'getOkrs') return jsonOut_(getOkrsForToken_(e.parameter.token, e.parameter.quarter));
+  if (action === 'getAssessment') return jsonOut_(getAssessment_(e.parameter.token));
+  if (action === 'getTeamAssessments') return jsonOut_(getTeamAssessments_(e.parameter.token));
+  if (action === 'getReportAssessment') return jsonOut_(getReportAssessment_(e.parameter.token, e.parameter.email));
   if (action === 'getPws') return jsonOut_(getPwsForToken_(e.parameter.token));
   return jsonOut_({ error: 'Unknown action' });
 }
@@ -1277,6 +1284,8 @@ function doPost(e) {
   if (payload.action === 'deleteComment') return jsonOut_(deleteComment_(payload));
   if (payload.action === 'createTeamTask') return jsonOut_(createTeamTask_(payload));
   if (payload.action === 'reassignTeamTask') return jsonOut_(reassignTeamTask_(payload));
+  if (payload.action === 'saveSelfAssessment') return jsonOut_(saveSelfAssessment_(payload));
+  if (payload.action === 'saveManagerAssessment') return jsonOut_(saveManagerAssessment_(payload));
   if (payload.action === 'submitPws') return jsonOut_(submitPws_(payload));
   return jsonOut_({ error: 'Unknown action' });
 }
@@ -1362,7 +1371,7 @@ function getTasksForToken_(token) {
   const teamsCol = getHeaderRow_(ownersSheet).indexOf('Teams');
   const cell = teamsCol === -1 ? '' : ownersSheet.getRange(found.row, teamsCol + 1).getValue();
   const teams = teamNamesFromCell_(cell, loadTeams_(ss));
-  return { owner: ownerName, tasks, teams, okrs: !!okrWorkbookId_() };
+  return { owner: ownerName, tasks, teams, okrs: !!okrWorkbookId_(), assessment: assessmentInfoFor_(found) };
 }
 
 function updateStatus_(payload) {

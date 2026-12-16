@@ -175,14 +175,38 @@ weekend. **Task Tracker → Preview team digest (to me only)** shows it first.
 
 ## OKRs tab (read-only)
 
-Once switched on, everyone gets an **OKRs** tab showing the OKRs they own
-(**My OKRs**) and the other OKRs of the brands those belong to, for any
-quarter in the workbook (default: the current quarter, or the latest that has
-any). It reads the `OKR Master Sheet` tab of the PMS OKR workbook live, so
-that workbook stays the source of truth and nothing is copied. People are
-matched to the Owner columns by full name (case/spacing ignored). To switch it
-on: **Task Tracker → Set OKR workbook...** and paste the workbook link (the ID
-is stored as a Script property, not in code). Leave it empty to switch off.
+Everyone gets an **OKRs** tab showing, for every quarter in the workbook
+(newest first, with a picker to narrow it), the OKRs they own (**My OKRs**) and
+the other OKRs of the specific brands those belong to. Company-wide, "All
+brands" and "Others" OKRs show only for their owners. It reads the
+`OKR Master Sheet` tab of the PMS OKR workbook live; nothing is copied. People
+are matched to Owner columns by their email through the workbook's Master
+Employee List (falling back to their tracker name), so a spelling difference
+between the two doesn't hide their OKRs. To switch it on: **Task Tracker → Set
+OKR workbook...** and paste the link (the ID is stored as a Script property).
+
+## OKR assessment
+
+1. **Task Tracker → Add people from the master list to Owners** (once) gives
+   everyone in the cycle a checklist link. They are not invited: tick Pilot
+   when you want them to get emails.
+2. **Task Tracker → Open assessment...** and pick the quarter. People get an
+   **Assessment** tab; managers also get **Team assessment**. Nobody is emailed
+   when you open it.
+3. The employee writes achievements for each of their OKRs (and may give a
+   1-5 self rating), saves drafts, then submits. Their manager is emailed.
+4. The manager (from the Master Employee List) opens each direct report,
+   reads the submitted self-assessment, rates each OKR 1-5 with an optional
+   comment, gives an overall 1-5, and submits. That sends it to the employee
+   by email; they can read and print it. Drafts stay private on both sides.
+5. **Task Tracker → Build assessment report** writes the *Assessment Report*
+   (one row per person per OKR) and *Assessment Progress* (per manager)
+   sheets. **Close assessment** stops further edits; everything stays.
+
+Everything is enforced on the server: employees see only their own
+assessment, managers only their direct reports, and people with
+"To be included in the cycle?" = No are left out. Data lives in the
+*Assessments* sheet (one row per person per quarter).
 
 ## PWS requests
 

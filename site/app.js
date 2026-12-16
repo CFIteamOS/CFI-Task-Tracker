@@ -304,10 +304,12 @@ async function init() {
 
 function setupTabs(data, token) {
   const nav = document.getElementById('tabs');
-  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws'), okrs: document.getElementById('viewOkrs') };
+  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws'), okrs: document.getElementById('viewOkrs'), assess: document.getElementById('viewAssess'), mgr: document.getElementById('viewMgr') };
   const tabs = [{ key: 'mine', label: 'My tasks' }]
     .concat((data.teams || []).map(t => ({ key: 'team:' + t, label: t, team: t })))
     .concat(data.okrs ? [{ key: 'okrs', label: 'OKRs' }] : [])
+    .concat(data.assessment && data.assessment.quarter ? [{ key: 'assessment', label: 'Assessment' }] : [])
+    .concat(data.assessment && data.assessment.quarter && data.assessment.isManager ? [{ key: 'team-assessment', label: 'Team assessment' }] : [])
     .concat([{ key: 'pws', label: 'PWS' }]);
   nav.style.display = 'flex';
   nav.innerHTML = '';
@@ -324,10 +326,14 @@ function setupTabs(data, token) {
     views.team.style.display = tab.team ? '' : 'none';
     views.pws.style.display = tab.key === 'pws' ? '' : 'none';
     views.okrs.style.display = tab.key === 'okrs' ? '' : 'none';
+    views.assess.style.display = tab.key === 'assessment' ? '' : 'none';
+    views.mgr.style.display = tab.key === 'team-assessment' ? '' : 'none';
     document.getElementById('subtitle').style.display = tab.key === 'mine' ? '' : 'none';
     if (tab.team) renderTeamTab(views.team, token, tab.team);
     if (tab.key === 'pws') renderPwsTab(views.pws, token);
     if (tab.key === 'okrs') renderOkrsTab(views.okrs, token);
+    if (tab.key === 'assessment') renderAssessTab(views.assess, token);
+    if (tab.key === 'team-assessment') renderMgrTab(views.mgr, token);
     const url = new URL(window.location.href);
     if (tab.key === 'mine') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab.key.replace('team:', '').toLowerCase());
     history.replaceState(null, '', url);
@@ -440,7 +446,6 @@ function okrCard(o, mineName) {
   }
   const bits = [];
   if (o.owners.length) bits.push('Owners: ' + o.owners.join(', '));
-  if (o.broaderOwner) bits.push('Broader owner: ' + o.broaderOwner);
   if (bits.length) card.appendChild(el('div', { class: 'task-meta', text: bits.join('  -  ') }));
   return card;
 }
@@ -453,22 +458,217 @@ async function renderOkrsTab(root, token, quarter) {
   if (r.error) { root.innerHTML = '<div class="error">' + escapeHtml(r.error) + '</div>'; return; }
 
   root.innerHTML = '';
+  // Every quarter comes by default (newest first); the picker narrows it down.
   const bar = el('div', { class: 'team-filter' });
-  bar.appendChild(el('span', { text: 'Quarter' }));
+  bar.appendChild(el('span', { text: 'Show' }));
   const sel = el('select', { 'aria-label': 'Quarter' });
-  r.quarters.forEach(q => { const o = el('option', { value: q, text: q }); if (q === r.quarter) o.selected = true; sel.appendChild(o); });
+  sel.appendChild(el('option', { value: '', text: 'All quarters' }));
+  r.quarters.forEach(q => { const o = el('option', { value: q, text: q }); if (q === quarter) o.selected = true; sel.appendChild(o); });
   sel.addEventListener('change', () => renderOkrsTab(root, token, sel.value));
   bar.appendChild(sel);
   root.appendChild(bar);
 
-  root.appendChild(el('h3', { text: 'My OKRs' }));
-  if (!r.mine.length) root.appendChild(el('div', { class: 'empty', text: 'No OKRs are assigned to you for ' + r.quarter + '.' }));
-  r.mine.forEach(o => root.appendChild(okrCard(o)));
-
-  r.brands.forEach(b => {
-    root.appendChild(el('h3', { text: b.brand + ' - other OKRs' }));
-    b.okrs.forEach(o => root.appendChild(okrCard(o)));
+  if (!r.sections.length) { root.appendChild(el('div', { class: 'empty', text: 'No OKRs are assigned to you yet.' })); return; }
+  r.sections.forEach(sec => {
+    root.appendChild(el('h2', { class: 'okr-quarter', text: sec.quarter }));
+    root.appendChild(el('h3', { text: 'My OKRs' }));
+    if (!sec.mine.length) root.appendChild(el('div', { class: 'empty', text: 'No OKRs are assigned to you for ' + sec.quarter + '.' }));
+    sec.mine.forEach(o => root.appendChild(okrCard(o)));
+    sec.brands.forEach(b => {
+      root.appendChild(el('h3', { text: b.brand + ' - other OKRs' }));
+      b.okrs.forEach(o => root.appendChild(okrCard(o)));
+    });
   });
+}
+
+// ---------- assessment ----------
+
+function ratingSelect(value, label, disabled) {
+  const s = el('select', { 'aria-label': label });
+  s.appendChild(el('option', { value: '', text: 'Rating (1-5)' }));
+  [1, 2, 3, 4, 5].forEach(n => { const o = el('option', { value: String(n), text: String(n) }); if (Number(value) === n) o.selected = true; s.appendChild(o); });
+  if (disabled) s.disabled = true;
+  return s;
+}
+
+function readOnlyBlock(label, text) {
+  const d = el('div', { class: 'assess-ro' });
+  d.appendChild(el('div', { class: 'assess-label', text: label }));
+  d.appendChild(el('div', { class: 'assess-text', text: text || '-' }));
+  return d;
+}
+
+function okrHeader(o) {
+  const card = el('div', { class: 'task okr-card' });
+  const head = el('div', { class: 'okr-head' });
+  if (o.bucket) head.appendChild(el('span', { class: 'okr-chip', text: o.bucket }));
+  head.appendChild(el('span', { class: 'okr-chip okr-brand', text: o.brand }));
+  card.appendChild(head);
+  card.appendChild(el('div', { class: 'task-title okr-objective', text: o.objective }));
+  if (o.initiatives && o.initiatives.length) {
+    const ul = el('ul', { class: 'okr-initiatives' });
+    o.initiatives.forEach(i => ul.appendChild(el('li', { text: i })));
+    card.appendChild(ul);
+  }
+  return card;
+}
+
+async function renderAssessTab(root, token) {
+  root.innerHTML = '<div class="loading">Loading your assessment...</div>';
+  let d;
+  try { d = await callApi({ action: 'getAssessment', token }); }
+  catch (err) { root.innerHTML = '<div class="error">Could not reach the server. Check your connection and try again.</div>'; return; }
+  if (d.error) { root.innerHTML = '<div class="error">' + escapeHtml(d.error) + '</div>'; return; }
+
+  root.innerHTML = '';
+  const submitted = d.self.status === 'Submitted';
+  const reviewed = !!d.manager;
+  root.appendChild(el('h2', { class: 'okr-quarter', text: d.quarter + ' assessment' }));
+  root.appendChild(el('p', { class: 'subtitle', text: reviewed
+    ? 'Your manager has completed your review.'
+    : submitted ? 'Submitted. Waiting for ' + (d.managerName || 'your manager') + ' to review it.'
+    : 'Write what you achieved against each OKR, then submit. Your manager is ' + (d.managerName || 'not set') + '. You can save a draft and come back.' }));
+  if (!d.okrs.length) { root.appendChild(el('div', { class: 'empty', text: 'You have no OKRs to assess for ' + d.quarter + '.' })); return; }
+
+  const fields = {};
+  d.okrs.forEach(o => {
+    const card = okrHeader(o);
+    const mine = d.self.items[o.key] || {};
+    if (submitted) {
+      card.appendChild(readOnlyBlock('Your achievements' + (mine.rating ? ' (self rating ' + mine.rating + '/5)' : ''), mine.text));
+    } else {
+      const ta = el('textarea', { rows: '4', maxlength: '2000', placeholder: 'What did you achieve against this OKR?', 'aria-label': 'Achievements' });
+      ta.value = mine.text || '';
+      const rs = ratingSelect(mine.rating, 'Self rating', false);
+      card.appendChild(ta);
+      const row = el('div', { class: 'assess-row' });
+      row.append(el('span', { text: 'Self rating (optional)' }), rs);
+      card.appendChild(row);
+      fields[o.key] = { ta, rs };
+    }
+    if (reviewed) {
+      const m = d.manager.items[o.key] || {};
+      const box = el('div', { class: 'assess-manager' });
+      box.appendChild(el('div', { class: 'assess-label', text: 'Manager rating: ' + (m.rating || '-') + ' / 5' }));
+      if (m.comment) box.appendChild(el('div', { class: 'assess-text', text: m.comment }));
+      card.appendChild(box);
+    }
+    root.appendChild(card);
+  });
+
+  if (reviewed) {
+    const box = el('div', { class: 'task okr-card assess-overall' });
+    box.appendChild(el('div', { class: 'assess-label', text: 'Overall rating' }));
+    box.appendChild(el('div', { class: 'assess-big', text: d.manager.overallRating + ' / 5' }));
+    if (d.manager.overallComment) box.appendChild(el('div', { class: 'assess-text', text: d.manager.overallComment }));
+    root.appendChild(box);
+    const pr = el('button', { type: 'button', class: 'small-btn secondary', text: 'Print / save as PDF' });
+    pr.addEventListener('click', () => window.print());
+    root.appendChild(pr);
+  }
+  if (submitted) return;
+
+  const collect = () => d.okrs.map(o => ({ key: o.key, text: fields[o.key].ta.value, rating: fields[o.key].rs.value }));
+  const bar = el('div', { class: 'assess-actions' });
+  const save = el('button', { type: 'button', class: 'small-btn secondary', text: 'Save draft' });
+  const send = el('button', { type: 'button', text: 'Submit to ' + (d.managerName || 'manager') });
+  bar.append(save, send);
+  root.appendChild(bar);
+  const msg = el('div', { class: 'assess-msg', role: 'status' });
+  root.appendChild(msg);
+  const go = async (submit) => {
+    if (submit && !confirm('Submit to your manager? You will not be able to change it afterwards.')) return;
+    save.disabled = send.disabled = true;
+    const r = await postApi({ action: 'saveSelfAssessment', token, items: collect(), submit });
+    save.disabled = send.disabled = false;
+    if (r.error) { msg.textContent = r.error; msg.className = 'assess-msg bad'; return; }
+    if (submit) renderAssessTab(root, token); else { msg.textContent = 'Draft saved.'; msg.className = 'assess-msg'; }
+  };
+  save.addEventListener('click', () => go(false));
+  send.addEventListener('click', () => go(true));
+}
+
+async function renderMgrTab(root, token, openEmail) {
+  root.innerHTML = '<div class="loading">Loading your team...</div>';
+  if (openEmail) return renderMgrDetail(root, token, openEmail);
+  let t;
+  try { t = await callApi({ action: 'getTeamAssessments', token }); }
+  catch (err) { root.innerHTML = '<div class="error">Could not reach the server. Check your connection and try again.</div>'; return; }
+  if (t.error) { root.innerHTML = '<div class="error">' + escapeHtml(t.error) + '</div>'; return; }
+  root.innerHTML = '';
+  root.appendChild(el('h2', { class: 'okr-quarter', text: t.quarter + ' - your team' }));
+  const done = t.reports.filter(r => r.managerStatus === 'Submitted').length;
+  root.appendChild(el('p', { class: 'subtitle', text: done + ' of ' + t.reports.length + ' reviews sent. Open someone to read their self-assessment and rate it.' }));
+  t.reports.forEach(r => {
+    const card = el('div', { class: 'task team-task' });
+    card.appendChild(el('div', { class: 'task-title', text: r.name }));
+    card.appendChild(el('div', { class: 'task-meta', text: r.okrCount + ' OKRs - self-assessment: ' + r.selfStatus + ' - your review: ' + r.managerStatus }));
+    const b = el('button', { type: 'button', class: 'small-btn secondary', text: r.managerStatus === 'Submitted' ? 'View' : 'Review' });
+    b.addEventListener('click', () => renderMgrTab(root, token, r.email));
+    card.appendChild(b);
+    root.appendChild(card);
+  });
+}
+
+async function renderMgrDetail(root, token, email) {
+  let d;
+  try { d = await callApi({ action: 'getReportAssessment', token, email }); }
+  catch (err) { root.innerHTML = '<div class="error">Could not reach the server.</div>'; return; }
+  if (d.error) { root.innerHTML = '<div class="error">' + escapeHtml(d.error) + '</div>'; return; }
+  root.innerHTML = '';
+  const back = el('button', { type: 'button', class: 'small-btn secondary', text: 'Back to team' });
+  back.addEventListener('click', () => renderMgrTab(root, token));
+  root.appendChild(back);
+  root.appendChild(el('h2', { class: 'okr-quarter', text: d.name + ' - ' + d.quarter }));
+  const locked = d.manager.status === 'Submitted';
+  root.appendChild(el('p', { class: 'subtitle', text: locked ? 'You have sent this review.'
+    : d.self ? 'Read their achievements, then rate each OKR (1-5) and give an overall rating.'
+    : 'They have not submitted their self-assessment yet. You can still prepare your review.' }));
+
+  const fields = {};
+  d.okrs.forEach(o => {
+    const card = okrHeader(o);
+    const s = d.self ? (d.self.items[o.key] || {}) : null;
+    card.appendChild(readOnlyBlock('Their achievements' + (s && s.rating ? ' (self rating ' + s.rating + '/5)' : ''), s ? s.text : 'Not submitted yet'));
+    const m = d.manager.items[o.key] || {};
+    const rs = ratingSelect(m.rating, 'Your rating', locked);
+    const ta = el('textarea', { rows: '3', maxlength: '2000', placeholder: 'Your comment (optional)', 'aria-label': 'Your comment' });
+    ta.value = m.comment || ''; if (locked) ta.disabled = true;
+    const row = el('div', { class: 'assess-row' });
+    row.append(el('span', { text: 'Your rating' }), rs);
+    card.append(row, ta);
+    fields[o.key] = { rs, ta };
+    root.appendChild(card);
+  });
+
+  const box = el('div', { class: 'task okr-card assess-overall' });
+  box.appendChild(el('div', { class: 'assess-label', text: 'Overall' }));
+  const ors = ratingSelect(d.manager.overallRating, 'Overall rating', locked);
+  const ota = el('textarea', { rows: '3', maxlength: '2000', placeholder: 'Overall comment (optional)', 'aria-label': 'Overall comment' });
+  ota.value = d.manager.overallComment || ''; if (locked) ota.disabled = true;
+  box.append(ors, ota);
+  root.appendChild(box);
+  if (locked) return;
+
+  const bar = el('div', { class: 'assess-actions' });
+  const save = el('button', { type: 'button', class: 'small-btn secondary', text: 'Save draft' });
+  const send = el('button', { type: 'button', text: 'Submit and send to ' + d.name });
+  bar.append(save, send);
+  root.appendChild(bar);
+  const msg = el('div', { class: 'assess-msg', role: 'status' });
+  root.appendChild(msg);
+  const go = async (submit) => {
+    if (submit && !confirm('Send this review to ' + d.name + '? They will see it straight away and you cannot change it afterwards.')) return;
+    save.disabled = send.disabled = true;
+    const r = await postApi({ action: 'saveManagerAssessment', token, email, submit,
+      items: d.okrs.map(o => ({ key: o.key, rating: fields[o.key].rs.value, comment: fields[o.key].ta.value })),
+      overallRating: ors.value, overallComment: ota.value });
+    save.disabled = send.disabled = false;
+    if (r.error) { msg.textContent = r.error; msg.className = 'assess-msg bad'; return; }
+    if (submit) renderMgrTab(root, token); else { msg.textContent = 'Draft saved.'; msg.className = 'assess-msg'; }
+  };
+  save.addEventListener('click', () => go(false));
+  send.addEventListener('click', () => go(true));
 }
 
 async function renderPwsTab(root, token) {

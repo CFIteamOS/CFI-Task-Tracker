@@ -82,7 +82,9 @@ function readOkrRows_(workbookId) {
     const objective = String(r[col('Objective')] || '').trim();
     if (!quarter || !objective) continue;
     const owners = ownerCols.map(c => String(r[c] || '').trim()).filter(Boolean);
+    const brandCell = String(r[col('Brand')] || '').trim();
     rows.push({
+      key: okrKey_(quarter, brandCell, objective),
       quarter,
       brand: String(r[col('Brand')] || '').trim(),
       bucket: String(r[col('Objective/Function Bucket')] || '').trim(),
@@ -110,11 +112,82 @@ function specificBrands_(brandCell) {
 }
 
 function okrPublic_(r) {
-  return { bucket: r.bucket, brand: r.brand || 'Company-wide', objective: r.objective, initiatives: r.initiatives,
-    broaderOwner: r.broaderOwner, broaderFunction: r.broaderFunction, owners: r.owners };
+  return { key: r.key, bucket: r.bucket, brand: r.brand || 'Company-wide', objective: r.objective,
+    initiatives: r.initiatives, owners: r.owners };
 }
 
-// GET getOkrs&token=..&quarter=..  (quarter optional)
+// A stable id for an OKR row, so an assessment keeps pointing at the same OKR
+// even if rows move around in the workbook. (Editing the objective text itself
+// makes it a different OKR; the assessment keeps its own snapshot of the text.)
+function okrKey_(quarter, brand, objective) {
+  const s = normName_(quarter + '|' + brand + '|' + objective);
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return 'k' + h.toString(36);
+}
+
+function ownerEmailOf_(found) {
+  const idx = getHeaderRow_(found.sheet).indexOf('Email');
+  return idx === -1 ? '' : String(found.sheet.getRange(found.row, idx + 1).getValue() || '').trim().toLowerCase();
+}
+
+// Reads the Master Employee List tab of the same workbook: who everyone is,
+// who their manager is, and whether they are in this cycle.
+function readMasterList_(workbookId) {
+  const wb = SpreadsheetApp.openById(workbookId);
+  const sheet = wb.getSheetByName('Master Employee List_Raw Data');
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getValues();
+  let hi = -1;
+  for (let i = 0; i < Math.min(values.length, 10); i++) {
+    const cells = values[i].map(x => String(x).trim());
+    if (cells.indexOf('Employee Email') !== -1 && cells.indexOf('Manager Email') !== -1) { hi = i; break; }
+  }
+  if (hi === -1) return [];
+  const h = values[hi].map(x => String(x).trim());
+  const c = n => h.indexOf(n);
+  const email = v => { const s = String(v || '').trim().toLowerCase(); return s.indexOf('@') !== -1 ? s : ''; };
+  const out = [];
+  for (let i = hi + 1; i < values.length; i++) {
+    const r = values[i];
+    const name = String(r[c('Employee Name')] || '').trim();
+    if (!name) continue;
+    out.push({
+      name,
+      email: email(r[c('Employee Email')]),
+      managerName: String(r[c('Manager Name')] || '').trim(),
+      managerEmail: email(r[c('Manager Email')]),
+      l2Email: email(r[c('L2 Manager Email')]),
+      included: String(r[c('To be included in the cycle?')] || '').trim().toLowerCase() !== 'no'
+    });
+  }
+  return out;
+}
+
+// All the names this person goes by in the OKR sheet: the tracker name, plus
+// the name the Master Employee List has against their email (matched by email,
+// so a spelling difference between the two systems doesn't hide their OKRs).
+function okrNamesFor_(found, master) {
+  const names = [normName_(found.name)];
+  const email = ownerEmailOf_(found);
+  if (email) master.filter(m => m.email === email).forEach(m => names.push(normName_(m.name)));
+  return names;
+}
+
+function okrSection_(rows, quarter, names) {
+  const inQuarter = rows.filter(r => r.quarter === quarter);
+  const mine = inQuarter.filter(r => r.owners.some(o => names.indexOf(normName_(o)) !== -1));
+  const myBrands = Array.from(new Set([].concat(...mine.map(r => specificBrands_(r.brand)))));
+  const mineSet = new Set(mine);
+  const brands = myBrands.map(b => ({
+    brand: b,
+    okrs: inQuarter.filter(r => !mineSet.has(r) && specificBrands_(r.brand).indexOf(b) !== -1).map(okrPublic_)
+  })).filter(b => b.okrs.length);
+  return { quarter, mine: mine.map(okrPublic_), brands };
+}
+
+// GET getOkrs&token=..   Every quarter the person has OKRs in, newest first.
+// (&quarter=.. limits it to one.)
 function getOkrsForToken_(token, quarterWanted) {
   if (!token) return { error: 'Missing token' };
   const ss = getSpreadsheet_();
@@ -123,24 +196,13 @@ function getOkrsForToken_(token, quarterWanted) {
   const id = okrWorkbookId_();
   if (!id) return { error: 'OKRs are not switched on yet' };
 
-  let data;
+  let data, master = [];
   try { data = readOkrRows_(id); } catch (err) { return { error: 'Could not read the OKR workbook right now.' }; }
+  try { master = readMasterList_(id); } catch (err) { /* names fall back to the tracker name */ }
 
-  // Default quarter: the current one if it has OKRs, else the latest that does.
-  const current = quarterLabelFor_(now_());
-  const quarter = data.quarters.indexOf(quarterWanted) !== -1 ? quarterWanted
-    : data.quarters.indexOf(current) !== -1 ? current
-    : data.quarters[data.quarters.length - 1] || current;
-
-  const me = normName_(found.name);
-  const inQuarter = data.rows.filter(r => r.quarter === quarter);
-  const mine = inQuarter.filter(r => r.owners.some(o => normName_(o) === me));
-  const myBrands = Array.from(new Set([].concat(...mine.map(r => specificBrands_(r.brand)))));
-  const mineSet = new Set(mine);
-  const brands = myBrands.map(b => ({
-    brand: b,
-    okrs: inQuarter.filter(r => !mineSet.has(r) && specificBrands_(r.brand).indexOf(b) !== -1).map(okrPublic_)
-  })).filter(b => b.okrs.length);
-
-  return { quarter, quarters: data.quarters, mine: mine.map(okrPublic_), brands };
+  const names = okrNamesFor_(found, master);
+  const quarters = data.quarters.slice().reverse(); // newest first
+  const wanted = quarterWanted && quarters.indexOf(quarterWanted) !== -1 ? [quarterWanted] : quarters;
+  const sections = wanted.map(q => okrSection_(data.rows, q, names)).filter(s => s.mine.length || s.brands.length);
+  return { quarters, sections };
 }

@@ -776,3 +776,19 @@ tr.row-new td:first-child {
 .okr-objective { font-weight: 600; white-space: pre-wrap; }
 .okr-initiatives { margin: 6px 0 4px; padding-left: 20px; }
 .okr-initiatives li { margin: 2px 0; }
+
+/* ---------- assessment ---------- */
+.okr-quarter { margin: 24px 0 4px; }
+.assess-ro, .assess-manager { margin: 10px 0 4px; padding: 8px 10px; border-left: 3px solid var(--border); }
+.assess-manager { border-left-color: var(--accent); }
+.assess-label { color: var(--muted); font-size: 0.8rem; margin-bottom: 2px; }
+.assess-text { white-space: pre-wrap; }
+.assess-big { font-size: 1.6rem; font-weight: 700; }
+.okr-card textarea { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; }
+.assess-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; color: var(--muted); font-size: 0.9rem; }
+.assess-row select, .assess-overall select { padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; }
+.assess-actions { display: flex; gap: 10px; margin: 16px 0 6px; flex-wrap: wrap; }
+.assess-actions button:not(.secondary) { padding: 8px 18px; background: var(--accent); color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+.assess-msg { min-height: 1.2em; color: var(--muted); }
+.assess-msg.bad { color: #dc2626; }
+@media print { .brand-header, .tabs, .assess-actions, .small-btn, .theme-toggle { display: none !important; } body { background: #fff; color: #000; } }
