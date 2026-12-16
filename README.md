@@ -171,6 +171,11 @@ Finance, Expansion, Quality, ...), skips ones you already have, and adds them to
 the Teams sheet after you confirm. It never changes who is on a team. A person
 can be on any number of teams (comma-separated in their Teams cell).
 
+**Task Tracker → Fill teams from OKRs...** fills the Teams cell of people who have
+none yet, from the brands and functions of the OKRs they own in the latest
+quarter (matched by email via the master list). It shows a preview, asks first,
+and never overwrites a Teams cell that already has a value.
+
 ## Weekly team digest
 
 Every Monday ~9:30am each member of a team gets one email with everything

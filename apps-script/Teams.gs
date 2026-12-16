@@ -448,3 +448,66 @@ function addTeamsFromOkrSheet() {
   toAdd.forEach(t => sheet.appendRow([t.team, t.tags]));
   ui.alert(`Added ${toAdd.length} team(s).`);
 }
+
+// ---------- fill people's teams from their OKRs ----------
+
+// A brand or function name as the OKR sheet writes it -> the team (from the
+// Teams sheet) it belongs to, matched on the team's name or any of its tags.
+function teamForOkrLabel_(label, teams) {
+  const raw = String(label || '').replace(/\+\+/g, '').trim().toLowerCase();
+  if (!raw) return null;
+  const abbr = (TEAM_ABBREVIATIONS[raw] || '').toLowerCase();
+  return teams.find(t => t.nameLower === raw || t.tags.some(x => x.lower === raw) ||
+    (abbr && (t.nameLower === abbr || t.tags.some(x => x.lower === abbr)))) || null;
+}
+
+// For each person whose Teams cell is EMPTY, the teams their OKRs point to,
+// using the latest quarter that has OKRs: the brands of the OKRs they own, and
+// the OKR's function. Only teams that exist in the Teams sheet are used.
+// Pure: owners = [{ row, name, email, teamsCell }].
+function suggestTeamMembership_(owners, okrRows, quarters, master, teams) {
+  const latest = quarters[quarters.length - 1];
+  const rows = okrRows.filter(r => r.quarter === latest);
+  const out = [];
+  owners.forEach(o => {
+    if (String(o.teamsCell || '').trim()) return; // never touch a cell someone filled in
+    const names = [normName_(o.name)];
+    master.filter(m => m.email && m.email === o.email).forEach(m => names.push(normName_(m.name)));
+    const found = new Set();
+    rows.filter(r => r.owners.some(x => names.indexOf(normName_(x)) !== -1)).forEach(r => {
+      specificBrands_(r.brand).concat([r.broaderFunction]).forEach(label => {
+        const t = teamForOkrLabel_(label, teams);
+        if (t) found.add(t.name);
+      });
+    });
+    if (found.size) out.push({ row: o.row, name: o.name, teams: teams.map(t => t.name).filter(n => found.has(n)) });
+  });
+  return { quarter: latest, people: out };
+}
+
+// Menu: Task Tracker > Fill teams from OKRs...
+function fillTeamsFromOkrs() {
+  const ui = SpreadsheetApp.getUi();
+  const id = okrWorkbookId_();
+  if (!id) { ui.alert('Set the OKR workbook first (Task Tracker > Set OKR workbook...).'); return; }
+  const ss = getSpreadsheet_();
+  const teams = loadTeams_(ss);
+  const owners = ensureSheet_(ss, OWNERS_SHEET, OWNERS_HEADERS);
+  const data = owners.getDataRange().getValues();
+  const c = n => data[0].indexOf(n);
+  const list = [];
+  for (let i = 1; i < data.length; i++) {
+    if (!data[i][c('Name')]) continue;
+    list.push({ row: i + 1, name: data[i][c('Name')], email: String(data[i][c('Email')] || '').trim().toLowerCase(), teamsCell: data[i][c('Teams')] });
+  }
+  let okr, master = [];
+  try { okr = readOkrRows_(id); master = readMasterList_(id); } catch (err) { ui.alert('Could not read the OKR workbook: ' + err.message); return; }
+  const res = suggestTeamMembership_(list, okr.rows, okr.quarters, master, teams);
+  if (!res.people.length) { ui.alert('Nothing to fill: everyone with OKRs already has teams, or their OKR brands/functions are not in the Teams sheet yet (try "Add teams from the OKR sheet" first).'); return; }
+  const sample = res.people.slice(0, 15).map(p => `${p.name}: ${p.teams.join(', ')}`).join('\n');
+  const ok = ui.alert('Fill teams?', `Based on ${res.quarter} OKRs, this fills ${res.people.length} empty Teams cell(s). Anyone who already has teams is left alone.\n\nFirst ${Math.min(15, res.people.length)}:\n${sample}\n\nFill them in?`, ui.ButtonSet.YES_NO);
+  if (ok !== ui.Button.YES) return;
+  const col = c('Teams') + 1;
+  res.people.forEach(p => owners.getRange(p.row, col).setValue(p.teams.join(', ')));
+  ui.alert(`Filled ${res.people.length} people. You can edit any cell afterwards.`);
+}

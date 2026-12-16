@@ -930,6 +930,7 @@ function onOpen() {
     .addItem('Set OKR workbook...', 'setOkrWorkbook')
     .addItem('Add people from the master list to Owners', 'addPeopleFromMaster')
     .addItem('Add teams from the OKR sheet...', 'addTeamsFromOkrSheet')
+    .addItem('Fill teams from OKRs...', 'fillTeamsFromOkrs')
     .addItem('Open assessment...', 'openAssessment')
     .addItem('Close assessment', 'closeAssessment')
     .addItem('Build assessment report', 'buildAssessmentReport')
