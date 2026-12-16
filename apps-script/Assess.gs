@@ -32,6 +32,32 @@ function assessQuarter_() {
   return PropertiesService.getScriptProperties().getProperty('ASSESS_QUARTER') || '';
 }
 
+// ---------- who is in the assessment pilot ----------
+
+// Emails of everyone with AssessPilot ticked. Nobody else can see the
+// assessment, be reviewed, or be emailed about it.
+function assessPilotEmails_(ss) {
+  const owners = ensureSheet_(ss, OWNERS_SHEET, OWNERS_HEADERS);
+  const data = owners.getDataRange().getValues();
+  const c = n => data[0].indexOf(n);
+  const set = new Set();
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][c('AssessPilot')] === true) {
+      const e = String(data[i][c('Email')] || '').trim().toLowerCase();
+      if (e) set.add(e);
+    }
+  }
+  return set;
+}
+
+// Makes the AssessPilot column real checkboxes (unticked by default).
+function ensureAssessPilotCheckboxes_() {
+  const owners = ensureSheet_(getSpreadsheet_(), OWNERS_SHEET, OWNERS_HEADERS);
+  const col = getHeaderRow_(owners).indexOf('AssessPilot') + 1;
+  if (!col) return;
+  owners.getRange(2, col, Math.max(owners.getLastRow() - 1, 200), 1).insertCheckboxes();
+}
+
 // ---------- admin menu ----------
 
 function openAssessment() {
@@ -46,7 +72,8 @@ function openAssessment() {
   const q = String(res.getResponseText() || '').trim() || suggested;
   if (quarters.indexOf(q) === -1) { ui.alert(`"${q}" is not a quarter in the workbook.`); return; }
   PropertiesService.getScriptProperties().setProperty('ASSESS_QUARTER', q);
-  ui.alert(`Assessment is open for ${q}. People see an Assessment tab on their checklist. Nobody has been emailed.`);
+  ensureAssessPilotCheckboxes_();
+  ui.alert(`Assessment is open for ${q}, but only people with the AssessPilot box ticked in the Owners sheet can see it (nobody yet unless you tick your own row). Nobody has been emailed.`);
 }
 
 function closeAssessment() {
@@ -71,7 +98,8 @@ function addPeopleFromMaster() {
     have.add(m.email);
     added++;
   });
-  ui.alert(added ? `Added ${added} people to Owners (not invited yet: tick Pilot when you want them to get emails).` : 'Everyone in the cycle already has a row in Owners.');
+  ensureAssessPilotCheckboxes_();
+  ui.alert(added ? `Added ${added} people to Owners (people marked No for the cycle are skipped). They are not invited and not in the assessment pilot: tick Pilot / AssessPilot when you want that.` : 'Everyone in the cycle already has a row in Owners.');
 }
 
 // A flat, readable report plus a per-manager progress table.
@@ -100,7 +128,8 @@ function assessmentReportData_(quarter) {
   const byEmail = {};
   for (let i = 1; i < data.length; i++) if (data[i][c('Cycle')] === quarter) byEmail[String(data[i][c('EmployeeEmail')]).toLowerCase()] = data[i];
 
-  const master = readMasterList_(okrWorkbookId_()).filter(m => m.included && m.email);
+  const pilotSet = assessPilotEmails_(ss);
+  const master = readMasterList_(okrWorkbookId_()).filter(m => m.included && m.email && pilotSet.has(m.email));
   const detail = [['Cycle', 'Employee', 'Email', 'Manager', 'Manager email', 'OKR brand', 'OKR', 'Achievements (self)', 'Self rating', 'Manager rating', 'Manager comment', 'Overall rating', 'Overall comment', 'Self status', 'Manager status']];
   const mgr = {};
   master.forEach(m => {
@@ -151,7 +180,9 @@ function assessContext_(ss, token) {
   let rows, master;
   try { rows = readOkrRows_(id).rows; master = readMasterList_(id); } catch (err) { return { error: 'Could not read the OKR workbook right now.' }; }
   const email = ownerEmailOf_(found);
-  return { found, email, quarter, rows, master, me: master.find(m => m.email && m.email === email) || null };
+  const pilot = assessPilotEmails_(ss);
+  if (!email || !pilot.has(email)) return { error: 'No assessment is open right now' }; // not in the pilot: same answer as "closed"
+  return { found, email, quarter, rows, master, pilot, me: master.find(m => m.email && m.email === email) || null };
 }
 
 function okrsFor_(rows, quarter, names) {
@@ -223,8 +254,10 @@ function assessmentInfoFor_(found) {
   let isManager = false;
   try {
     const email = ownerEmailOf_(found);
-    isManager = !!email && readMasterList_(id).some(m => m.included && m.managerEmail === email);
-  } catch (err) { /* leave false */ }
+    const pilot = assessPilotEmails_(getSpreadsheet_());
+    if (!email || !pilot.has(email)) return { quarter: null, isManager: false };
+    isManager = readMasterList_(id).some(m => m.included && pilot.has(m.email) && m.managerEmail === email);
+  } catch (err) { return { quarter: null, isManager: false }; }
   return { quarter, isManager };
 }
 
@@ -290,7 +323,7 @@ function saveSelfAssessment_(payload) {
     if (submit) fields.SelfSubmittedAt = now_();
     writeAssessRow_(sheet, existing, fields);
 
-    if (submit && ctx.me.managerEmail) {
+    if (submit && ctx.me.managerEmail && ctx.pilot.has(ctx.me.managerEmail)) {
       const mTok = tokenOfEmail_(ss, ctx.me.managerEmail);
       notifyEmail_(ctx.me.managerEmail, `${ctx.me.name} has submitted their ${ctx.quarter} assessment`,
         [`${ctx.me.name} has submitted their self-assessment for ${ctx.quarter}. It is ready for your review.`],
@@ -305,7 +338,8 @@ function saveSelfAssessment_(payload) {
 // ---------- manager side ----------
 
 function reportsOf_(ctx) {
-  return ctx.email ? ctx.master.filter(m => m.included && m.email && m.managerEmail && m.managerEmail === ctx.email) : [];
+  // Only people in the assessment pilot can be reviewed, so nobody outside it is ever shown or emailed.
+  return ctx.email ? ctx.master.filter(m => m.included && m.email && ctx.pilot.has(m.email) && m.managerEmail && m.managerEmail === ctx.email) : [];
 }
 
 function getTeamAssessments_(token) {

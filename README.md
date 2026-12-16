@@ -190,9 +190,10 @@ OKR workbook...** and paste the link (the ID is stored as a Script property).
 1. **Task Tracker → Add people from the master list to Owners** (once) gives
    everyone in the cycle a checklist link. They are not invited: tick Pilot
    when you want them to get emails.
-2. **Task Tracker → Open assessment...** and pick the quarter. People get an
-   **Assessment** tab; managers also get **Team assessment**. Nobody is emailed
-   when you open it.
+2. **Task Tracker → Open assessment...** and pick the quarter. It creates an
+   **AssessPilot** checkbox column in Owners. Only people with it ticked see an
+   **Assessment** tab (managers with ticked reports also get **Team
+   assessment**); everyone else sees nothing. Nobody is emailed when you open it.
 3. The employee writes achievements for each of their OKRs (and may give a
    1-5 self rating), saves drafts, then submits. Their manager is emailed.
 4. The manager (from the Master Employee List) opens each direct report,

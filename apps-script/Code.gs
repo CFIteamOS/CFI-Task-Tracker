@@ -59,9 +59,11 @@ const TRACKER_HEADERS = [
 // Teams: comma-separated team names (see the Teams sheet) this person belongs
 // to, e.g. "KK" - they get a tab for each. LastReminded: when they were last
 // sent a reminder, so reminders can be spaced in working days.
+// AssessPilot: checkbox. Only people ticked here can see or use the OKR
+// assessment (tabs, saving, being reviewed, being emailed about it).
 // Both are looked up by header name elsewhere, so only their order here matters
 // for a brand-new sheet.
-const OWNERS_HEADERS = ['Name', 'Email', 'Token', 'WelcomeSent', 'Pilot', 'LastSeen', 'Teams', 'LastReminded'];
+const OWNERS_HEADERS = ['Name', 'Email', 'Token', 'WelcomeSent', 'Pilot', 'LastSeen', 'Teams', 'LastReminded', 'AssessPilot'];
 const UNMATCHED_HEADERS = ['Name Tag', 'Task', 'Meeting', 'MoM Date', 'Seen At'];
 const COMMENTS_HEADERS = ['TaskID', 'Author', 'Text', 'Timestamp', 'CommentID'];
 
