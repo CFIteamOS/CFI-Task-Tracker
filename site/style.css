@@ -746,3 +746,23 @@ tr.row-new td:first-child {
 }
 
 .done-link:hover { text-decoration: underline; }
+
+/* ---------- tabs, team and PWS views ---------- */
+.tabs { display: flex; gap: 6px; margin: 4px 0 14px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.tab { background: none; border: none; border-bottom: 3px solid transparent; color: var(--muted); padding: 8px 14px; font-size: 0.95rem; cursor: pointer; white-space: nowrap; }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--accent); }
+.team-filter { display: flex; gap: 14px; align-items: center; margin: 10px 0; flex-wrap: wrap; color: var(--muted); }
+.team-filter select, .own-task-form select, .team-task select, .pws-form input, .pws-form textarea {
+  padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); font: inherit;
+}
+.team-task { margin: 8px 0; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.team-task.done .task-title { text-decoration: line-through; color: var(--muted); }
+.team-task .task-title { font-weight: 500; }
+.team-task .task-meta { color: var(--muted); font-size: 0.85rem; margin: 2px 0 8px; }
+.pws-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.pws-form button { align-self: flex-start; padding: 8px 18px; background: var(--accent); color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+.pws-list .task { margin: 8px 0; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.pws-list .task-title { font-weight: 500; }
+.pws-list .task-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2px; white-space: pre-wrap; }
+@media (max-width: 600px) { .own-task-form { flex-wrap: wrap; } .own-task-form input { flex: 1 1 100%; } }

@@ -64,6 +64,9 @@ async function main() {
   const params = new URLSearchParams(window.location.search);
   const token = params.get('token');
   const id = params.get('id');
+  // Which status the link sets. Anything unexpected falls back to Done.
+  const wanted = ['Done', 'In Progress', 'Blocked'].includes(params.get('status')) ? params.get('status') : 'Done';
+  const label = wanted === 'Done' ? 'done' : wanted;
 
   if (!token || !id) {
     failure('This link looks incomplete. Please use the link from your email.', null);
@@ -90,11 +93,11 @@ async function main() {
 
   const others = openCount(data.tasks, id);
 
-  // Already done: say so, change nothing (so reopening the email later is harmless).
-  if (task.status === 'Done') {
+  // Already in that status: say so, change nothing (so reopening the email later is harmless).
+  if (task.status === wanted) {
     render(`
       <div class="done-icon">&#10003;</div>
-      <h1 class="done-title">Already marked done</h1>
+      <h1 class="done-title">Already marked ${escapeHtml(label)}</h1>
       <p class="done-task">${escapeHtml(task.task)}</p>
       <p class="done-detail">${summaryLine(others)}</p>
       <div class="done-actions"><a class="done-link" href="${checklistLink(token)}">Open my checklist</a></div>
@@ -105,7 +108,7 @@ async function main() {
   const previousStatus = task.status;
   let result;
   try {
-    result = await updateStatus(token, id, 'Done');
+    result = await updateStatus(token, id, wanted);
   } catch (err) {
     failure('Could not reach the server. Nothing was changed.', token);
     return;
@@ -117,7 +120,7 @@ async function main() {
 
   render(`
     <div class="done-icon">&#10003;</div>
-    <h1 class="done-title">Marked done</h1>
+    <h1 class="done-title">Marked ${escapeHtml(label)}</h1>
     <p class="done-task">${escapeHtml(task.task)}</p>
     <p class="done-detail">${summaryLine(others)}</p>
     <div class="done-actions">
@@ -135,7 +138,7 @@ async function main() {
       undone = await updateStatus(token, id, previousStatus);
     } catch (err) {
       btn.disabled = false;
-      alert('Could not reach the server. It is still marked done.');
+      alert('Could not reach the server. It is still marked ' + label + '.');
       return;
     }
     if (undone.error) {

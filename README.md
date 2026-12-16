@@ -141,6 +141,59 @@ If you're adding the Pilot column to a sheet that already existed before this
 feature, run `setupPilotCheckboxes()` once from the Apps Script editor so the
 column renders as real clickable checkboxes instead of blank/TRUE-FALSE text.
 
+## Updating straight from the email
+
+Every task in every email shows its `[ID]` and three buttons: **Done**,
+**In progress** and **Blocked**. One tap opens a small confirmation page that
+makes the change (with an Undo), no login or checklist needed. The update is
+done by the page's own JavaScript, so mail scanners that just fetch links
+can't change anything by accident. The checklist's status dropdown now also
+includes **Done**.
+
+## Teams (e.g. Krispy Kreme)
+
+The **Teams** sheet has one row per team: `Team` and `Tags`. A task belongs
+to a team when its leading bracket tag matches, e.g. `[KK] Open 3 kiosks` or
+`[Krispy Kreme] ...` for `KK | KK, Krispy Kreme`. This is how MoM tasks are
+already written, so nothing needs migrating. A starter KK row is created the
+first time the sheet appears; edit it freely.
+
+To put someone on a team, type the team name in their **Teams** cell in the
+Owners sheet (comma-separated for more than one). They get a tab for it on
+their checklist where they can see every task of the team, add a task for any
+member, and reassign a team task to another member. The new owner gets the
+usual "New tasks have been added!" email. All of it is checked on the server:
+non-members can't read or change a team's tasks even with a crafted request.
+
+## PWS requests
+
+A **PWS** tab on every checklist lets people add the PWS they want. Requests go to the **PWS** sheet and you get an
+email for each. On the last working day of each month `sendMonthEndPrompt`
+emails every invited person the tasks they finished this month and the ones
+still open (with Mark-done links) and asks whether they want any PWS. The
+sheet menu has **Preview month-end email (to me only)** to see it first.
+
+## "What got done" draft
+
+**Task Tracker → Draft "What got done" email...** saves a Gmail draft to you
+(nothing is sent), grouped by team/brand tag: completed tasks with owner and
+their comments, then progress notes on open tasks that got comments. A weekly
+trigger (Fridays ~3pm) drafts the last 7 days automatically. `DoneAt` in the
+Tracker records when each task was completed.
+
+## Weekends and reminder spacing
+
+Reminders never go out on a Saturday or Sunday. `sendReminders` runs every
+day at ~9am and reminds each person only once enough **working days** have
+passed since their last reminder (Owners → `LastReminded`). The default is 5
+working days (one working week). To change it, add a Script property
+`REMINDER_EVERY_WORKING_DAYS` (1 = every working day, 7 = seven working
+days). The month-end email only ever goes out on a working day.
+
+After deploying this update, run `setupAutomationTriggers()` once from the
+editor: it replaces the old 7-day reminder trigger with the daily one and adds
+the month-end and weekly-draft triggers. Re-running it is safe.
+
 ## One-time setup
 
 ### 1. Apps Script project

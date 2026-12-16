@@ -43,9 +43,11 @@ const STATUS = {
 // Order here only matters for a brand-new sheet (this is the order columns
 // get created in). On an existing sheet, new headers are appended wherever
 // there's room, and you're free to drag columns around afterward.
+// DoneAt: when a task was marked Done (cleared if it's reopened) - what the
+// "What got done" draft and the month-end email use. Always last.
 const TRACKER_HEADERS = [
   'TaskID', 'Owner', 'OwnerEmail', 'Comments', 'Task', 'Meeting', 'MoM Date', 'Status',
-  'Revised Timeline Date', 'Reminder Count', 'Last Updated', 'Notified', 'SourceKey'
+  'Revised Timeline Date', 'Reminder Count', 'Last Updated', 'Notified', 'SourceKey', 'DoneAt'
 ];
 // Pilot: checkbox — while a pilot is running, notifyOwners/sendReminders
 // only ever email owners with this checked. Unchecked owners' tasks still
@@ -54,7 +56,12 @@ const TRACKER_HEADERS = [
 // LastSeen: stamped whenever the owner opens their checklist (or a Mark-done
 // link) — the only way to tell "never opened it" from "opened it and didn't
 // update". Always last, so the positions of the columns before it never shift.
-const OWNERS_HEADERS = ['Name', 'Email', 'Token', 'WelcomeSent', 'Pilot', 'LastSeen'];
+// Teams: comma-separated team names (see the Teams sheet) this person belongs
+// to, e.g. "KK" - they get a tab for each. LastReminded: when they were last
+// sent a reminder, so reminders can be spaced in working days.
+// Both are looked up by header name elsewhere, so only their order here matters
+// for a brand-new sheet.
+const OWNERS_HEADERS = ['Name', 'Email', 'Token', 'WelcomeSent', 'Pilot', 'LastSeen', 'Teams', 'LastReminded'];
 const UNMATCHED_HEADERS = ['Name Tag', 'Task', 'Meeting', 'MoM Date', 'Seen At'];
 const COMMENTS_HEADERS = ['TaskID', 'Author', 'Text', 'Timestamp', 'CommentID'];
 
@@ -151,12 +158,23 @@ function setupAutomationTriggers() {
     created.push('notifyOwners (every hour)');
   }
 
-  if (existingHandlers.has('sendReminders')) {
-    skipped.push('sendReminders');
-  } else {
-    ScriptApp.newTrigger('sendReminders').timeBased().everyDays(7).atHour(9).create();
-    created.push('sendReminders (every 7 days, ~9am)');
-  }
+  // sendReminders used to run every 7 calendar days, which ignored weekends.
+  // It now runs every day at ~9am and decides for itself: it does nothing on
+  // Saturday/Sunday, and only reminds each person once enough working days
+  // have passed. Replace any older trigger so this takes effect.
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'sendReminders')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sendReminders').timeBased().everyDays(1).atHour(9).create();
+  created.push('sendReminders (daily ~9am; skips weekends, spaced in working days)');
+
+  const addIfMissing = (fn, label, build) => {
+    if (existingHandlers.has(fn)) { skipped.push(fn); return; }
+    build(ScriptApp.newTrigger(fn).timeBased()).create();
+    created.push(label);
+  };
+  addIfMissing('sendMonthEndPrompt', 'sendMonthEndPrompt (daily ~10am; acts only on the last working day)', b => b.everyDays(1).atHour(10));
+  addIfMissing('draftWhatGotDoneWeekly', 'draftWhatGotDoneWeekly (Fridays ~3pm)', b => b.onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(15));
 
   Logger.log(`Created: ${created.join(', ') || '(none)'}`);
   Logger.log(`Already had a trigger, left alone: ${skipped.join(', ') || '(none)'}`);
@@ -718,17 +736,34 @@ function escapeHtml_(str) {
     .replace(/>/g, '&gt;');
 }
 
-// doneUrl (optional): a function item -> URL. When given, each task that has
-// an id gets a "Mark done" link under it that completes it in one click.
-function buildItemsListHtml_(items, formatItem, doneUrl) {
+// Each task shows its [ID]. Optionally:
+//   doneUrl: a function item -> URL; adds a one-tap "Mark done" link (opens
+//            site/done.html, which does the update from its own JavaScript so
+//            mail scanners that merely fetch links can't change anything).
+//   statusLinks: also adds "In progress" and "Blocked" links, same mechanism.
+function buildItemsListHtml_(items, formatItem, doneUrl, statusLinks) {
   const format = formatItem || (it => escapeHtml_(it.task));
-  const doneLink = it => (doneUrl && it.id)
-    ? `<div style="margin-top:4px;"><a href="${doneUrl(it)}" style="display:inline-block; font-size:0.85em; color:#16a34a; text-decoration:none; border:1px solid #16a34a; border-radius:4px; padding:1px 9px;">&#10003; Mark done</a></div>`
-    : '';
+  const idTag = it => it.id ? ` <span style="color:#999; font-size:0.8em;">[${escapeHtml_(it.id)}]</span>` : '';
+  const btn = (href, label, color) => `<a href="${href}" style="display:inline-block; font-size:0.85em; color:${color}; text-decoration:none; border:1px solid ${color}; border-radius:4px; padding:1px 9px; margin-right:4px;">${label}</a>`;
+  const actions = it => {
+    if (!it.id || !doneUrl) return '';
+    const base = doneUrl(it);
+    let html = btn(base, '&#10003; Done', '#16a34a');
+    if (statusLinks) {
+      html += btn(base + '&status=' + encodeURIComponent('In Progress'), 'In progress', '#10286b');
+      html += btn(base + '&status=Blocked', 'Blocked', '#b45309');
+    }
+    return `<div style="margin-top:4px;">${html}</div>`;
+  };
   return '<ul style="margin:8px 0 16px; padding-left:20px;">' +
-    items.map(it => `<li style="margin-bottom:10px;">${format(it)}${it.meeting ?
-      `<div style="font-style:italic; color:#666; font-size:0.85em;">${escapeHtml_(it.meeting)}</div>` : ''}${doneLink(it)}</li>`).join('') +
+    items.map(it => `<li style="margin-bottom:10px;">${format(it)}${idTag(it)}${it.meeting ?
+      `<div style="font-style:italic; color:#666; font-size:0.85em;">${escapeHtml_(it.meeting)}</div>` : ''}${actions(it)}</li>`).join('') +
     '</ul>';
+}
+
+// Plain-text equivalent of an item line, with its [ID] so replies can name it.
+function plainItemLine_(it, suffix) {
+  return `- ${it.id ? `[${it.id}] ` : ''}${it.task}${suffix || ''}`;
 }
 
 // Builds the per-task one-click link for one owner: it opens site/done.html,
@@ -806,13 +841,13 @@ function notifyOwners() {
           subject: 'Your action items checklist',
           body: `Hi ${ownerName},\n\nYou've been recently tagged with some action items! ` +
             `Bookmark this link — it always shows your current, live checklist:\n\n${link}\n\n` +
-            `New items right now:\n${items.map(it => `- ${it.task}${it.meeting ? ` (${it.meeting})` : ''}`).join('\n')}\n\n` +
+            `New items right now:\n${items.map(it => plainItemLine_(it, it.meeting ? ` (${it.meeting})` : '')).join('\n')}\n\n` +
             `Just tick things off (or mark them In Progress / Blocked / Revised Timeline) as you go.`,
           htmlBody: `<p>Hi ${escapeHtml_(ownerName)},</p>` +
             `<p>You've been recently tagged with some action items! ` +
             `Bookmark this link — it always shows your current, live checklist:</p>` +
             `<p><a href="${link}">${escapeHtml_(link)}</a></p>` +
-            `<p>New items right now:</p>${buildItemsListHtml_(items, undefined, makeDoneUrl_(baseUrl, token))}` +
+            `<p>New items right now:</p>${buildItemsListHtml_(items, undefined, makeDoneUrl_(baseUrl, token), true)}` +
             `<p>Just tick things off (or mark them In Progress / Blocked / Revised Timeline) as you go.</p>`
         });
         owners.getRange(i + 1, welcomeCol + 1).setValue(true);
@@ -824,11 +859,11 @@ function notifyOwners() {
           to: email,
           subject: 'New tasks have been added!',
           body: `Hi ${ownerName},\n\nNew tasks have been added!\n\n` +
-            `${items.map(it => `- ${it.task}${it.meeting ? ` (${it.meeting})` : ''}`).join('\n')}\n\n` +
+            `${items.map(it => plainItemLine_(it, it.meeting ? ` (${it.meeting})` : '')).join('\n')}\n\n` +
             `View your full checklist here:\n${link}`,
           htmlBody: `<p>Hi ${escapeHtml_(ownerName)},</p>` +
             `<p><strong>New tasks have been added!</strong></p>` +
-            buildItemsListHtml_(items, undefined, makeDoneUrl_(baseUrl, token)) +
+            buildItemsListHtml_(items, undefined, makeDoneUrl_(baseUrl, token), true) +
             `<p>View your full checklist here: <a href="${link}">${escapeHtml_(link)}</a></p>`
         });
       }
@@ -886,6 +921,8 @@ function onOpen() {
     .addItem('Send welcome email...', 'showWelcomeDialog')
     .addItem('Push unmatched tasks to Tracker', 'pushUnmatchedFromMenu')
     .addItem('Build adoption report', 'buildAdoptionReport')
+    .addItem('Draft "What got done" email...', 'draftWhatGotDoneFromMenu')
+    .addItem('Preview month-end email (to me only)', 'previewMonthEndEmail')
     .addItem('Generate missing tokens', 'generateMissingTokens')
     .addItem('Ignore a MoM email...', 'ignoreMomSubject')
     .addItem('Change admin password...', 'changeAdminPassword')
@@ -1092,12 +1129,12 @@ function sendWelcomeCore_(ownerNames) {
         to: email,
         subject: 'Your action items checklist',
         body: `Hi ${ownerName},\n\nHere's your permanent link to your action items checklist:\n\n${link}\n\n` +
-          (items.length ? `Current items:\n${items.map(it => `- ${it.task}`).join('\n')}\n\n` : '') +
+          (items.length ? `Current items:\n${items.map(it => plainItemLine_(it)).join('\n')}\n\n` : '') +
           `Just tick things off (or mark them In Progress / Blocked / Revised Timeline) as you go.`,
         htmlBody: `<p>Hi ${escapeHtml_(ownerName)},</p>` +
           `<p>Here's your permanent link to your action items checklist:</p>` +
           `<p><a href="${link}">${escapeHtml_(link)}</a></p>` +
-          (items.length ? `<p>Current items:</p>${buildItemsListHtml_(items, undefined, makeDoneUrl_(baseUrl, token))}` : '') +
+          (items.length ? `<p>Current items:</p>${buildItemsListHtml_(items, undefined, makeDoneUrl_(baseUrl, token), true)}` : '') +
           `<p>Just tick things off (or mark them In Progress / Blocked / Revised Timeline) as you go.</p>`
       });
 
@@ -1128,15 +1165,25 @@ function setupSiteUrl() {
 
 // ---------- step 3: escalating reminders ----------
 
+// Never sends on a weekend. Meant to run every weekday: each person is only
+// reminded once REMINDER_EVERY_WORKING_DAYS working days have passed since
+// their last reminder (tracked in Owners > LastReminded), so "once a week"
+// means five working days, never counting Saturday or Sunday.
 function sendReminders() {
+  const today = now_();
+  if (!isWorkingDay_(today)) {
+    Logger.log('Weekend: reminders skipped.');
+    return;
+  }
+
   const ss = getSpreadsheet_();
   const tracker = ensureSheet_(ss, TRACKER_SHEET, TRACKER_HEADERS);
   const owners = ensureSheet_(ss, OWNERS_SHEET, OWNERS_HEADERS);
   const baseUrl = getSiteBaseUrl_();
+  const cadence = reminderCadenceDays_();
 
   const data = tracker.getDataRange().getValues();
   const col = name => data[0].indexOf(name);
-  const today = new Date();
 
   const dueByOwner = {};
   for (let i = 1; i < data.length; i++) {
@@ -1157,11 +1204,15 @@ function sendReminders() {
   const tokenCol = OWNERS_HEADERS.indexOf('Token');
   const pilotCol = OWNERS_HEADERS.indexOf('Pilot');
   const reminderColIndex = col('Reminder Count') + 1;
+  const lastRemindedCol = ownersData[0].indexOf('LastReminded');
 
   Object.keys(dueByOwner).forEach(ownerName => {
     for (let i = 1; i < ownersData.length; i++) {
       if (ownersData[i][nameCol] !== ownerName) continue;
       if (ownersData[i][pilotCol] !== true) break; // not in the pilot yet — no reminder, no count bump
+      // Spacing in working days: skip if they were reminded too recently.
+      const last = lastRemindedCol !== -1 ? ownersData[i][lastRemindedCol] : null;
+      if (last instanceof Date && workingDaysBetween_(last, today) < cadence) break;
       const email = ownersData[i][emailCol];
       let token = ownersData[i][tokenCol];
       if (!token) {
@@ -1175,14 +1226,15 @@ function sendReminders() {
         to: email,
         subject: `Reminder: ${items.length} pending action item(s)`,
         body: `Hi ${ownerName},\n\nStill open on your checklist:\n\n` +
-          `${items.map(it => `- ${it.task} (${it.status})${it.meeting ? ` [${it.meeting}]` : ''}`).join('\n')}\n\n` +
+          `${items.map(it => plainItemLine_(it, ` (${it.status})${it.meeting ? ` [${it.meeting}]` : ''}`)).join('\n')}\n\n` +
           `Update your status here:\n${link}`,
         htmlBody: `<p>Hi ${escapeHtml_(ownerName)},</p>` +
           `<p>Still open on your checklist:</p>` +
-          buildItemsListHtml_(items, it => `${escapeHtml_(it.task)} (${escapeHtml_(it.status)})`, makeDoneUrl_(baseUrl, token)) +
+          buildItemsListHtml_(items, it => `${escapeHtml_(it.task)} (${escapeHtml_(it.status)})`, makeDoneUrl_(baseUrl, token), true) +
           `<p>Update your status here: <a href="${link}">${escapeHtml_(link)}</a></p>`
       });
 
+      if (lastRemindedCol !== -1) owners.getRange(i + 1, lastRemindedCol + 1).setValue(today);
       items.forEach(it => {
         const reminderCountCell = tracker.getRange(it.row, reminderColIndex);
         reminderCountCell.setValue((reminderCountCell.getValue() || 0) + 1);
@@ -1197,6 +1249,8 @@ function sendReminders() {
 function doGet(e) {
   const action = e.parameter.action;
   if (action === 'getTasks') return jsonOut_(getTasksForToken_(e.parameter.token));
+  if (action === 'getTeam') return jsonOut_(getTeamView_(e.parameter.token, e.parameter.team));
+  if (action === 'getPws') return jsonOut_(getPwsForToken_(e.parameter.token));
   return jsonOut_({ error: 'Unknown action' });
 }
 
@@ -1217,6 +1271,9 @@ function doPost(e) {
   if (payload.action === 'getComments') return jsonOut_(getComments_(payload));
   if (payload.action === 'addComment') return jsonOut_(addComment_(payload));
   if (payload.action === 'deleteComment') return jsonOut_(deleteComment_(payload));
+  if (payload.action === 'createTeamTask') return jsonOut_(createTeamTask_(payload));
+  if (payload.action === 'reassignTeamTask') return jsonOut_(reassignTeamTask_(payload));
+  if (payload.action === 'submitPws') return jsonOut_(submitPws_(payload));
   return jsonOut_({ error: 'Unknown action' });
 }
 
@@ -1296,7 +1353,12 @@ function getTasksForToken_(token) {
       revisedTimelineDate: data[i][col('Revised Timeline Date')]
     });
   }
-  return { owner: ownerName, tasks };
+  // Which team tabs this person gets (empty for most people).
+  const ownersSheet = found.sheet;
+  const teamsCol = getHeaderRow_(ownersSheet).indexOf('Teams');
+  const cell = teamsCol === -1 ? '' : ownersSheet.getRange(found.row, teamsCol + 1).getValue();
+  const teams = teamNamesFromCell_(cell, loadTeams_(ss));
+  return { owner: ownerName, tasks, teams };
 }
 
 function updateStatus_(payload) {
@@ -1321,6 +1383,15 @@ function updateStatus_(payload) {
 
       tracker.getRange(i + 1, col('Status') + 1).setValue(status);
       tracker.getRange(i + 1, col('Last Updated') + 1).setValue(new Date());
+      // DoneAt: when it was completed (cleared if reopened). Stamp only on the
+      // move into Done so a repeat "Done" doesn't push the date forward.
+      if (col('DoneAt') !== -1) {
+        if (status === STATUS.DONE) {
+          if (data[i][col('Status')] !== STATUS.DONE) tracker.getRange(i + 1, col('DoneAt') + 1).setValue(new Date());
+        } else {
+          tracker.getRange(i + 1, col('DoneAt') + 1).setValue('');
+        }
+      }
       if (status === STATUS.REVISED && revisedTimelineDate) {
         tracker.getRange(i + 1, col('Revised Timeline Date') + 1).setValue(revisedTimelineDate);
       }

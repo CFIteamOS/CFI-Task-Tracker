@@ -93,7 +93,7 @@ function renderTask(task, token, onChange) {
     if (checkbox.checked) return;
 
     const select = document.createElement('select');
-    ['Pending', 'In Progress', 'Blocked', 'Revised Timeline'].forEach(s => {
+    ['Pending', 'In Progress', 'Blocked', 'Revised Timeline', 'Done'].forEach(s => {
       const opt = document.createElement('option');
       opt.value = s;
       opt.textContent = s;
@@ -277,6 +277,7 @@ async function init() {
   }
 
   rerender();
+  setupTabs(data, token);
 
   document.getElementById('ownTaskBtn').addEventListener('click', async () => {
     const textInput = document.getElementById('ownTaskText');
@@ -297,6 +298,168 @@ async function init() {
     textInput.value = '';
     rerender();
   });
+}
+
+// ---------- tabs: My tasks | team tabs (e.g. KK) | PWS ----------
+
+function setupTabs(data, token) {
+  const nav = document.getElementById('tabs');
+  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws') };
+  const tabs = [{ key: 'mine', label: 'My tasks' }]
+    .concat((data.teams || []).map(t => ({ key: 'team:' + t, label: t, team: t })))
+    .concat([{ key: 'pws', label: 'PWS' }]);
+  nav.style.display = 'flex';
+  nav.innerHTML = '';
+
+  const loaded = {};
+  function show(key) {
+    const tab = tabs.find(t => t.key === key) || tabs[0];
+    nav.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.key === tab.key;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    views.mine.style.display = tab.key === 'mine' ? '' : 'none';
+    views.team.style.display = tab.team ? '' : 'none';
+    views.pws.style.display = tab.key === 'pws' ? '' : 'none';
+    document.getElementById('subtitle').style.display = tab.key === 'mine' ? '' : 'none';
+    if (tab.team) renderTeamTab(views.team, token, tab.team);
+    if (tab.key === 'pws') renderPwsTab(views.pws, token);
+    const url = new URL(window.location.href);
+    if (tab.key === 'mine') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab.key.replace('team:', '').toLowerCase());
+    history.replaceState(null, '', url);
+  }
+
+  tabs.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tab'; b.dataset.key = t.key; b.setAttribute('role', 'tab');
+    b.textContent = t.label;
+    b.addEventListener('click', () => show(t.key));
+    nav.appendChild(b);
+  });
+
+  const want = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase();
+  const match = tabs.find(t => t.key.replace('team:', '').toLowerCase() === want && want);
+  show(match ? match.key : 'mine');
+}
+
+function el(tag, attrs, children) {
+  const e = document.createElement(tag);
+  Object.keys(attrs || {}).forEach(k => { if (k === 'text') e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); });
+  (children || []).forEach(c => e.appendChild(c));
+  return e;
+}
+
+async function renderTeamTab(root, token, teamName) {
+  root.innerHTML = '<div class="loading">Loading ' + escapeHtml(teamName) + ' tasks...</div>';
+  let view;
+  try { view = await callApi({ action: 'getTeam', token, team: teamName }); }
+  catch (err) { root.innerHTML = '<div class="error">Could not reach the server. Check your connection and try again.</div>'; return; }
+  if (view.error) { root.innerHTML = '<div class="error">' + escapeHtml(view.error) + '</div>'; return; }
+
+  function draw() {
+    root.innerHTML = '';
+    const open = view.tasks.filter(t => t.status !== 'Done').length;
+    root.appendChild(el('p', { class: 'subtitle', text: view.team + ' team - ' + open + ' open, ' + view.members.length + ' members' }));
+
+    // add a task
+    const form = el('div', { class: 'own-task-form' });
+    const input = el('input', { type: 'text', placeholder: 'Add a ' + view.team + ' task', 'aria-label': 'New team task' });
+    const assignee = el('select', { 'aria-label': 'Assign to' });
+    view.members.forEach(m => { const o = el('option', { value: m, text: m === view.me ? m + ' (me)' : m }); if (m === view.me) o.selected = true; assignee.appendChild(o); });
+    const addBtn = el('button', { type: 'button', text: 'Add' });
+    form.append(input, assignee, addBtn);
+    root.appendChild(form);
+    addBtn.addEventListener('click', async () => {
+      const text = input.value.trim();
+      if (!text) return;
+      addBtn.disabled = true;
+      const r = await postApi({ action: 'createTeamTask', token, team: view.team, task: text, ownerName: assignee.value });
+      addBtn.disabled = false;
+      if (r.error) { alert('Could not add task: ' + r.error); return; }
+      view.tasks.push({ id: r.id, owner: r.owner, task: r.task, meeting: 'Added by ' + view.me, status: 'Pending' });
+      draw();
+    });
+
+    // filter
+    const filterBar = el('div', { class: 'team-filter' });
+    const sel = el('select', { 'aria-label': 'Filter by owner' });
+    sel.appendChild(el('option', { value: '', text: 'Everyone' }));
+    view.members.forEach(m => sel.appendChild(el('option', { value: m, text: m })));
+    sel.value = view.filterOwner || '';
+    sel.addEventListener('change', () => { view.filterOwner = sel.value; draw(); });
+    const showDone = el('label', {}, []);
+    const cb = el('input', { type: 'checkbox' }); cb.checked = !!view.showDone;
+    cb.addEventListener('change', () => { view.showDone = cb.checked; draw(); });
+    showDone.append(cb, document.createTextNode(' Show done'));
+    filterBar.append(sel, showDone);
+    root.appendChild(filterBar);
+
+    const list = view.tasks
+      .filter(t => (view.showDone || t.status !== 'Done') && (!view.filterOwner || t.owner === view.filterOwner))
+      .sort((a, b) => statusRank(a.status) - statusRank(b.status));
+    if (!list.length) { root.appendChild(el('div', { class: 'empty', text: 'No tasks to show.' })); return; }
+
+    list.forEach(t => {
+      const card = el('div', { class: 'task team-task' + (t.status === 'Done' ? ' done' : '') });
+      card.appendChild(el('div', { class: 'task-title', text: t.task }));
+      card.appendChild(el('div', { class: 'task-meta', text: t.owner + ' - ' + t.status }));
+      const re = el('select', { 'aria-label': 'Reassign ' + t.task });
+      re.appendChild(el('option', { value: '', text: 'Reassign to...' }));
+      view.members.filter(m => m !== t.owner).forEach(m => re.appendChild(el('option', { value: m, text: m })));
+      re.addEventListener('change', async () => {
+        if (!re.value) return;
+        const to = re.value;
+        re.disabled = true;
+        const r = await postApi({ action: 'reassignTeamTask', token, team: view.team, id: t.id, newOwnerName: to });
+        if (r.error) { alert('Could not reassign: ' + r.error); re.disabled = false; re.value = ''; return; }
+        t.owner = to;
+        draw();
+      });
+      card.appendChild(re);
+      root.appendChild(card);
+    });
+  }
+  draw();
+}
+
+async function renderPwsTab(root, token) {
+  root.innerHTML = '';
+  root.appendChild(el('p', { class: 'subtitle', text: 'Tell us which PWS you would like to have.' }));
+  const form = el('div', { class: 'pws-form' });
+  const topic = el('input', { type: 'text', placeholder: 'PWS topic', maxlength: '300', 'aria-label': 'PWS topic' });
+  const notes = el('textarea', { placeholder: 'Anything we should know (optional)', rows: '3', maxlength: '2000', 'aria-label': 'Notes' });
+  const btn = el('button', { type: 'button', text: 'Submit' });
+  form.append(topic, notes, btn);
+  root.appendChild(form);
+  const listBox = el('div', { class: 'pws-list' });
+  root.appendChild(listBox);
+
+  async function loadList() {
+    let r;
+    try { r = await callApi({ action: 'getPws', token }); } catch (err) { listBox.innerHTML = '<div class="error">Could not load your requests.</div>'; return; }
+    listBox.innerHTML = '';
+    if (r.error) { listBox.innerHTML = '<div class="error">' + escapeHtml(r.error) + '</div>'; return; }
+    if (!r.requests.length) { listBox.appendChild(el('div', { class: 'empty', text: 'No requests yet.' })); return; }
+    listBox.appendChild(el('h3', { text: 'Your requests' }));
+    r.requests.forEach(q => {
+      const card = el('div', { class: 'task' });
+      card.appendChild(el('div', { class: 'task-title', text: q.topic }));
+      if (q.notes) card.appendChild(el('div', { class: 'task-meta', text: q.notes }));
+      listBox.appendChild(card);
+    });
+  }
+  btn.addEventListener('click', async () => {
+    const t = topic.value.trim();
+    if (!t) return;
+    btn.disabled = true;
+    const r = await postApi({ action: 'submitPws', token, topic: t, notes: notes.value.trim() });
+    btn.disabled = false;
+    if (r.error) { alert('Could not submit: ' + r.error); return; }
+    topic.value = ''; notes.value = '';
+    loadList();
+  });
+  loadList();
 }
 
 initThemeToggle('themeToggle');

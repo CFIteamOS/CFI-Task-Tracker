@@ -19,6 +19,8 @@
   <div class="wrap">
     <h1>Your action items</h1>
     <p class="subtitle" id="subtitle">Loading...</p>
+    <nav class="tabs" id="tabs" style="display:none" role="tablist"></nav>
+    <div id="viewMine">
     <div class="progress-bar"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
     <p class="progress-label" id="progressLabel"></p>
     <div class="own-task-form" id="ownTaskForm" style="display:none">
@@ -26,6 +28,9 @@
       <button id="ownTaskBtn">Add</button>
     </div>
     <div id="content"></div>
+    </div>
+    <div id="viewTeam" style="display:none"></div>
+    <div id="viewPws" style="display:none"></div>
   </div>
   <script src="config.js"></script>
   <script src="app.js"></script>
