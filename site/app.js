@@ -304,9 +304,10 @@ async function init() {
 
 function setupTabs(data, token) {
   const nav = document.getElementById('tabs');
-  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws') };
+  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws'), okrs: document.getElementById('viewOkrs') };
   const tabs = [{ key: 'mine', label: 'My tasks' }]
     .concat((data.teams || []).map(t => ({ key: 'team:' + t, label: t, team: t })))
+    .concat(data.okrs ? [{ key: 'okrs', label: 'OKRs' }] : [])
     .concat([{ key: 'pws', label: 'PWS' }]);
   nav.style.display = 'flex';
   nav.innerHTML = '';
@@ -322,9 +323,11 @@ function setupTabs(data, token) {
     views.mine.style.display = tab.key === 'mine' ? '' : 'none';
     views.team.style.display = tab.team ? '' : 'none';
     views.pws.style.display = tab.key === 'pws' ? '' : 'none';
+    views.okrs.style.display = tab.key === 'okrs' ? '' : 'none';
     document.getElementById('subtitle').style.display = tab.key === 'mine' ? '' : 'none';
     if (tab.team) renderTeamTab(views.team, token, tab.team);
     if (tab.key === 'pws') renderPwsTab(views.pws, token);
+    if (tab.key === 'okrs') renderOkrsTab(views.okrs, token);
     const url = new URL(window.location.href);
     if (tab.key === 'mine') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab.key.replace('team:', '').toLowerCase());
     history.replaceState(null, '', url);
@@ -421,6 +424,51 @@ async function renderTeamTab(root, token, teamName) {
     });
   }
   draw();
+}
+
+function okrCard(o, mineName) {
+  const card = el('div', { class: 'task okr-card' });
+  const head = el('div', { class: 'okr-head' });
+  if (o.bucket) head.appendChild(el('span', { class: 'okr-chip', text: o.bucket }));
+  head.appendChild(el('span', { class: 'okr-chip okr-brand', text: o.brand }));
+  card.appendChild(head);
+  card.appendChild(el('div', { class: 'task-title okr-objective', text: o.objective }));
+  if (o.initiatives.length) {
+    const ul = el('ul', { class: 'okr-initiatives' });
+    o.initiatives.forEach(i => ul.appendChild(el('li', { text: i })));
+    card.appendChild(ul);
+  }
+  const bits = [];
+  if (o.owners.length) bits.push('Owners: ' + o.owners.join(', '));
+  if (o.broaderOwner) bits.push('Broader owner: ' + o.broaderOwner);
+  if (bits.length) card.appendChild(el('div', { class: 'task-meta', text: bits.join('  -  ') }));
+  return card;
+}
+
+async function renderOkrsTab(root, token, quarter) {
+  root.innerHTML = '<div class="loading">Loading OKRs...</div>';
+  let r;
+  try { r = await callApi(Object.assign({ action: 'getOkrs', token }, quarter ? { quarter } : {})); }
+  catch (err) { root.innerHTML = '<div class="error">Could not reach the server. Check your connection and try again.</div>'; return; }
+  if (r.error) { root.innerHTML = '<div class="error">' + escapeHtml(r.error) + '</div>'; return; }
+
+  root.innerHTML = '';
+  const bar = el('div', { class: 'team-filter' });
+  bar.appendChild(el('span', { text: 'Quarter' }));
+  const sel = el('select', { 'aria-label': 'Quarter' });
+  r.quarters.forEach(q => { const o = el('option', { value: q, text: q }); if (q === r.quarter) o.selected = true; sel.appendChild(o); });
+  sel.addEventListener('change', () => renderOkrsTab(root, token, sel.value));
+  bar.appendChild(sel);
+  root.appendChild(bar);
+
+  root.appendChild(el('h3', { text: 'My OKRs' }));
+  if (!r.mine.length) root.appendChild(el('div', { class: 'empty', text: 'No OKRs are assigned to you for ' + r.quarter + '.' }));
+  r.mine.forEach(o => root.appendChild(okrCard(o)));
+
+  r.brands.forEach(b => {
+    root.appendChild(el('h3', { text: b.brand + ' - other OKRs' }));
+    b.okrs.forEach(o => root.appendChild(okrCard(o)));
+  });
 }
 
 async function renderPwsTab(root, token) {

@@ -173,6 +173,17 @@ Done / In progress / Blocked buttons). Someone on two teams gets one email with
 a section per team. Only invited (Pilot) members receive it, never on a
 weekend. **Task Tracker → Preview team digest (to me only)** shows it first.
 
+## OKRs tab (read-only)
+
+Once switched on, everyone gets an **OKRs** tab showing the OKRs they own
+(**My OKRs**) and the other OKRs of the brands those belong to, for any
+quarter in the workbook (default: the current quarter, or the latest that has
+any). It reads the `OKR Master Sheet` tab of the PMS OKR workbook live, so
+that workbook stays the source of truth and nothing is copied. People are
+matched to the Owner columns by full name (case/spacing ignored). To switch it
+on: **Task Tracker → Set OKR workbook...** and paste the workbook link (the ID
+is stored as a Script property, not in code). Leave it empty to switch off.
+
 ## PWS requests
 
 A **PWS** tab on every checklist lets people add the PWS they want. Requests go to the **PWS** sheet and you get an

@@ -925,6 +925,7 @@ function onOpen() {
     .addItem('Draft "What got done" email...', 'draftWhatGotDoneFromMenu')
     .addItem('Preview month-end email (to me only)', 'previewMonthEndEmail')
     .addItem('Preview team digest (to me only)', 'previewTeamDigest')
+    .addItem('Set OKR workbook...', 'setOkrWorkbook')
     .addItem('Generate missing tokens', 'generateMissingTokens')
     .addItem('Ignore a MoM email...', 'ignoreMomSubject')
     .addItem('Change admin password...', 'changeAdminPassword')
@@ -1252,6 +1253,7 @@ function doGet(e) {
   const action = e.parameter.action;
   if (action === 'getTasks') return jsonOut_(getTasksForToken_(e.parameter.token));
   if (action === 'getTeam') return jsonOut_(getTeamView_(e.parameter.token, e.parameter.team));
+  if (action === 'getOkrs') return jsonOut_(getOkrsForToken_(e.parameter.token, e.parameter.quarter));
   if (action === 'getPws') return jsonOut_(getPwsForToken_(e.parameter.token));
   return jsonOut_({ error: 'Unknown action' });
 }
@@ -1360,7 +1362,7 @@ function getTasksForToken_(token) {
   const teamsCol = getHeaderRow_(ownersSheet).indexOf('Teams');
   const cell = teamsCol === -1 ? '' : ownersSheet.getRange(found.row, teamsCol + 1).getValue();
   const teams = teamNamesFromCell_(cell, loadTeams_(ss));
-  return { owner: ownerName, tasks, teams };
+  return { owner: ownerName, tasks, teams, okrs: !!okrWorkbookId_() };
 }
 
 function updateStatus_(payload) {

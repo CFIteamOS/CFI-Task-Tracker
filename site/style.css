@@ -766,3 +766,13 @@ tr.row-new td:first-child {
 .pws-list .task-title { font-weight: 500; }
 .pws-list .task-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2px; white-space: pre-wrap; }
 @media (max-width: 600px) { .own-task-form { flex-wrap: wrap; } .own-task-form input { flex: 1 1 100%; } }
+
+/* ---------- OKRs ---------- */
+#viewOkrs h3 { margin: 22px 0 6px; }
+.okr-card { margin: 8px 0; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.okr-head { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.okr-chip { font-size: 0.75rem; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); }
+.okr-brand { color: var(--accent); border-color: var(--accent); }
+.okr-objective { font-weight: 600; white-space: pre-wrap; }
+.okr-initiatives { margin: 6px 0 4px; padding-left: 20px; }
+.okr-initiatives li { margin: 2px 0; }
