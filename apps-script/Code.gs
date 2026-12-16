@@ -929,6 +929,7 @@ function onOpen() {
     .addItem('Preview team digest (to me only)', 'previewTeamDigest')
     .addItem('Set OKR workbook...', 'setOkrWorkbook')
     .addItem('Add people from the master list to Owners', 'addPeopleFromMaster')
+    .addItem('Add teams from the OKR sheet...', 'addTeamsFromOkrSheet')
     .addItem('Open assessment...', 'openAssessment')
     .addItem('Close assessment', 'closeAssessment')
     .addItem('Build assessment report', 'buildAssessmentReport')
@@ -1373,7 +1374,7 @@ function getTasksForToken_(token) {
   const teamsCol = getHeaderRow_(ownersSheet).indexOf('Teams');
   const cell = teamsCol === -1 ? '' : ownersSheet.getRange(found.row, teamsCol + 1).getValue();
   const teams = teamNamesFromCell_(cell, loadTeams_(ss));
-  return { owner: ownerName, tasks, teams, okrs: !!okrWorkbookId_(), assessment: assessmentInfoFor_(found) };
+  return { owner: ownerName, tasks, teams, okrs: okrTabEnabledFor_(found), assessment: assessmentInfoFor_(found) };
 }
 
 function updateStatus_(payload) {

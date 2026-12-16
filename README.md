@@ -165,6 +165,12 @@ member, and reassign a team task to another member. The new owner gets the
 usual "New tasks have been added!" email. All of it is checked on the server:
 non-members can't read or change a team's tasks even with a crafted request.
 
+Teams can follow the OKR sheet: **Task Tracker → Add teams from the OKR sheet...**
+lists the brands and functions found there (Frozen Bottle → FB, Sharief Bhai → SB,
+Finance, Expansion, Quality, ...), skips ones you already have, and adds them to
+the Teams sheet after you confirm. It never changes who is on a team. A person
+can be on any number of teams (comma-separated in their Teams cell).
+
 ## Weekly team digest
 
 Every Monday ~9:30am each member of a team gets one email with everything
@@ -175,7 +181,7 @@ weekend. **Task Tracker → Preview team digest (to me only)** shows it first.
 
 ## OKRs tab (read-only)
 
-Everyone gets an **OKRs** tab showing, for every quarter in the workbook
+People with **AssessPilot** ticked (Owners sheet) get an **OKRs** tab showing, for every quarter in the workbook
 (newest first, with a picker to narrow it), the OKRs they own (**My OKRs**) and
 the other OKRs of the specific brands those belong to. Company-wide, "All
 brands" and "Others" OKRs show only for their owners. It reads the

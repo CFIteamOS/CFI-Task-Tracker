@@ -386,3 +386,65 @@ function sendTeamDigestEmails_(opts) {
   }
   return sent;
 }
+
+// ---------- teams taken from the OKR sheet ----------
+
+// Short names the MoMs already use as bracket tags.
+const TEAM_ABBREVIATIONS = { 'krispy kreme': 'KK', 'frozen bottle': 'FB', 'sharief bhai': 'SB', 'cakezone': 'CZ', 'eatfit': 'EF', 'millet express': 'ME' };
+// OKR-sheet values that are groupings or labels rather than a team of people.
+const NOT_A_TEAM = ['', 'all brands', 'others', 'overall group', 'general', 'company okrs', 'supervisory', 'business operations', 'dubai', 'row', 'all'];
+// Teams that exist in practice but may have no OKR rows of their own.
+const EXTRA_TEAMS = ['Quality'];
+
+// Works out which teams the OKR sheet suggests that the Teams sheet doesn't
+// have yet. Pure function: rows from readOkrRows_, existing teams from loadTeams_.
+function suggestedTeams_(okrRows, existingTeams) {
+  const names = [];
+  okrRows.forEach(r => {
+    specificBrands_(r.brand).forEach(b => names.push(b));
+    if (r.broaderFunction) names.push(r.broaderFunction);
+  });
+  EXTRA_TEAMS.forEach(n => names.push(n));
+
+  const taken = new Set();
+  existingTeams.forEach(t => { taken.add(t.nameLower); t.tags.forEach(x => taken.add(x.lower)); });
+
+  const out = [];
+  const seen = new Set();
+  names.forEach(raw => {
+    const name = String(raw).replace(/\+\+/g, '').trim();
+    const low = name.toLowerCase();
+    if (NOT_A_TEAM.indexOf(low) !== -1 || seen.has(low)) return;
+    const abbr = TEAM_ABBREVIATIONS[low] || (Object.keys(TEAM_ABBREVIATIONS).map(k => TEAM_ABBREVIATIONS[k]).indexOf(name) !== -1 ? name : '');
+    const full = Object.keys(TEAM_ABBREVIATIONS).find(k => TEAM_ABBREVIATIONS[k].toLowerCase() === low);
+    const teamName = abbr || name;
+    const candidates = [name, abbr, full ? full : ''].filter(Boolean).map(s => s.toLowerCase());
+    candidates.forEach(c => seen.add(c));
+    if (candidates.some(c => taken.has(c))) return;
+    const tags = [name].concat(abbr && abbr.toLowerCase() !== low ? [abbr] : []);
+    out.push({ team: teamName, tags: Array.from(new Set(tags)).join(', ') });
+    taken.add(teamName.toLowerCase());
+  });
+  return out;
+}
+
+// Menu: Task Tracker > Add teams from the OKR sheet...
+// Shows what it would add and asks first. It only adds missing team rows; it
+// never changes who is on a team.
+function addTeamsFromOkrSheet() {
+  const ui = SpreadsheetApp.getUi();
+  const id = okrWorkbookId_();
+  if (!id) { ui.alert('Set the OKR workbook first (Task Tracker > Set OKR workbook...).'); return; }
+  const ss = getSpreadsheet_();
+  const existing = loadTeams_(ss);
+  let rows;
+  try { rows = readOkrRows_(id).rows; } catch (err) { ui.alert('Could not read the OKR workbook: ' + err.message); return; }
+  const toAdd = suggestedTeams_(rows, existing);
+  if (!toAdd.length) { ui.alert('The Teams sheet already has every brand and function from the OKR sheet.'); return; }
+  const list = toAdd.map(t => `${t.team}  (tags: ${t.tags})`).join('\n');
+  const res = ui.alert('Add these teams?', `${toAdd.length} new team(s):\n\n${list}\n\nThis only adds rows to the Teams sheet. Put people on a team by typing its name in their Teams cell in Owners (comma-separated for several).`, ui.ButtonSet.YES_NO);
+  if (res !== ui.Button.YES) return;
+  const sheet = ensureSheet_(ss, TEAMS_SHEET, TEAMS_HEADERS);
+  toAdd.forEach(t => sheet.appendRow([t.team, t.tags]));
+  ui.alert(`Added ${toAdd.length} team(s).`);
+}

@@ -17,6 +17,13 @@
 const OKR_TAB_NAME = 'OKR Master Sheet';
 const QUARTER_MONTH_GROUPS = ['JFM', 'AMJ', 'JAS', 'OND'];
 
+// The OKRs tab is part of the pilot: only people with AssessPilot ticked see it.
+function okrTabEnabledFor_(found) {
+  if (!okrWorkbookId_()) return false;
+  const email = ownerEmailOf_(found);
+  return !!email && assessPilotEmails_(getSpreadsheet_()).has(email);
+}
+
 function okrWorkbookId_() {
   return PropertiesService.getScriptProperties().getProperty('OKR_SHEET_ID');
 }
@@ -194,7 +201,7 @@ function getOkrsForToken_(token, quarterWanted) {
   const found = findOwnerByToken_(ss, token);
   if (!found) return { error: 'Invalid token' };
   const id = okrWorkbookId_();
-  if (!id) return { error: 'OKRs are not switched on yet' };
+  if (!id || !okrTabEnabledFor_(found)) return { error: 'OKRs are not switched on yet' };
 
   let data, master = [];
   try { data = readOkrRows_(id); } catch (err) { return { error: 'Could not read the OKR workbook right now.' }; }
