@@ -84,7 +84,7 @@ function readOkrRows_(workbookId) {
     const owners = ownerCols.map(c => String(r[c] || '').trim()).filter(Boolean);
     rows.push({
       quarter,
-      brand: String(r[col('Brand')] || '').trim() || 'General',
+      brand: String(r[col('Brand')] || '').trim(),
       bucket: String(r[col('Objective/Function Bucket')] || '').trim(),
       objective,
       initiatives: String(r[col('Initiatives')] || '').split('\n')
@@ -98,8 +98,19 @@ function readOkrRows_(workbookId) {
   return { rows, quarters };
 }
 
+// Brand cells are often lists ("Olio, Krispy Kreme") or company-wide labels
+// ("All brands", "Others", "Overall Group") or blank. Only real, specific
+// brands can group OKRs under a heading; company-wide ones appear only in
+// the owner's own list, never as a brand section everyone is dumped into.
+const COMPANY_WIDE_BRANDS = ['', 'general', 'all brands', 'others', 'overall group', 'all'];
+
+function specificBrands_(brandCell) {
+  return String(brandCell || '').split(',').map(s => s.trim())
+    .filter(b => COMPANY_WIDE_BRANDS.indexOf(b.toLowerCase()) === -1);
+}
+
 function okrPublic_(r) {
-  return { bucket: r.bucket, brand: r.brand, objective: r.objective, initiatives: r.initiatives,
+  return { bucket: r.bucket, brand: r.brand || 'Company-wide', objective: r.objective, initiatives: r.initiatives,
     broaderOwner: r.broaderOwner, broaderFunction: r.broaderFunction, owners: r.owners };
 }
 
@@ -124,11 +135,11 @@ function getOkrsForToken_(token, quarterWanted) {
   const me = normName_(found.name);
   const inQuarter = data.rows.filter(r => r.quarter === quarter);
   const mine = inQuarter.filter(r => r.owners.some(o => normName_(o) === me));
-  const myBrands = Array.from(new Set(mine.map(r => r.brand)));
+  const myBrands = Array.from(new Set([].concat(...mine.map(r => specificBrands_(r.brand)))));
   const mineSet = new Set(mine);
   const brands = myBrands.map(b => ({
     brand: b,
-    okrs: inQuarter.filter(r => r.brand === b && !mineSet.has(r)).map(okrPublic_)
+    okrs: inQuarter.filter(r => !mineSet.has(r) && specificBrands_(r.brand).indexOf(b) !== -1).map(okrPublic_)
   })).filter(b => b.okrs.length);
 
   return { quarter, quarters: data.quarters, mine: mine.map(okrPublic_), brands };
