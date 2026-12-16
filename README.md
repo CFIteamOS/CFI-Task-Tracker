@@ -165,6 +165,14 @@ member, and reassign a team task to another member. The new owner gets the
 usual "New tasks have been added!" email. All of it is checked on the server:
 non-members can't read or change a team's tasks even with a crafted request.
 
+## Weekly team digest
+
+Every Monday ~9:30am each member of a team gets one email with everything
+still open on their team, grouped by person (their own tasks first, with the
+Done / In progress / Blocked buttons). Someone on two teams gets one email with
+a section per team. Only invited (Pilot) members receive it, never on a
+weekend. **Task Tracker → Preview team digest (to me only)** shows it first.
+
 ## PWS requests
 
 A **PWS** tab on every checklist lets people add the PWS they want. Requests go to the **PWS** sheet and you get an

@@ -173,6 +173,7 @@ function setupAutomationTriggers() {
     build(ScriptApp.newTrigger(fn).timeBased()).create();
     created.push(label);
   };
+  addIfMissing('sendTeamDigest', 'sendTeamDigest (Mondays ~9:30am)', b => b.onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(9).nearMinute(30));
   addIfMissing('sendMonthEndPrompt', 'sendMonthEndPrompt (daily ~10am; acts only on the last working day)', b => b.everyDays(1).atHour(10));
   addIfMissing('draftWhatGotDoneWeekly', 'draftWhatGotDoneWeekly (Fridays ~3pm)', b => b.onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(15));
 
@@ -923,6 +924,7 @@ function onOpen() {
     .addItem('Build adoption report', 'buildAdoptionReport')
     .addItem('Draft "What got done" email...', 'draftWhatGotDoneFromMenu')
     .addItem('Preview month-end email (to me only)', 'previewMonthEndEmail')
+    .addItem('Preview team digest (to me only)', 'previewTeamDigest')
     .addItem('Generate missing tokens', 'generateMissingTokens')
     .addItem('Ignore a MoM email...', 'ignoreMomSubject')
     .addItem('Change admin password...', 'changeAdminPassword')

@@ -272,3 +272,117 @@ function getPwsForToken_(token) {
   requests.reverse();
   return { requests: requests.slice(0, 50) };
 }
+
+// ---------- weekly team digest ----------
+
+// Every member of a team gets one email listing everything still open on
+// that team, grouped by person, so nobody has to open the site to see where
+// the team stands. Someone on two teams gets one email with a section per
+// team. Their own tasks come first, with the one-tap status buttons; the
+// teammates' tasks are shown for visibility only.
+//
+// Runs on a Monday trigger. Only invited people (Pilot ticked) receive it,
+// and it never goes out on a weekend.
+function sendTeamDigest() {
+  if (!isWorkingDay_(now_())) return;
+  sendTeamDigestEmails_({});
+}
+
+// Menu: shows exactly what the first team member would receive, but sends it
+// to you only, so nobody else gets anything.
+function previewTeamDigest() {
+  const me = (Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  const sent = sendTeamDigestEmails_({ previewTo: me });
+  SpreadsheetApp.getUi().alert(sent.length
+    ? `Sent a preview to you (as it would look for ${sent[0]}).`
+    : 'Nothing to preview: no invited (Pilot) member of any team has been set up yet. Add a team name in the Owners sheet, Teams column.');
+}
+
+// opts.previewTo: send only one email, to this address, built for the first
+// eligible member. Returns the names emailed (or previewed as).
+function sendTeamDigestEmails_(opts) {
+  const ss = getSpreadsheet_();
+  const teams = loadTeams_(ss);
+  const owners = ensureSheet_(ss, OWNERS_SHEET, OWNERS_HEADERS);
+  const tracker = ensureSheet_(ss, TRACKER_SHEET, TRACKER_HEADERS);
+  const baseUrl = getSiteBaseUrl_();
+
+  const tData = tracker.getDataRange().getValues();
+  const tc = n => tData[0].indexOf(n);
+  // team name -> owner name -> open tasks
+  const byTeam = {};
+  for (let i = 1; i < tData.length; i++) {
+    const status = tData[i][tc('Status')];
+    if (status === STATUS.DONE) continue;
+    const team = teamOfTask_(tData[i][tc('Task')], teams);
+    if (!team) continue;
+    const owner = tData[i][tc('Owner')];
+    const t = byTeam[team.name] || (byTeam[team.name] = {});
+    (t[owner] || (t[owner] = [])).push({ id: tData[i][tc('TaskID')], task: tData[i][tc('Task')], meeting: tData[i][tc('Meeting')], status });
+  }
+
+  const oData = owners.getDataRange().getValues();
+  const oc = n => oData[0].indexOf(n);
+  const sent = [];
+  const MAX_PER_TEAM = 60;
+
+  for (let i = 1; i < oData.length; i++) {
+    const name = oData[i][oc('Name')];
+    const email = String(oData[i][oc('Email')] || '').trim();
+    if (!name || !email || oData[i][oc('Pilot')] !== true) continue;
+    const memberOf = teamNamesFromCell_(oc('Teams') === -1 ? '' : oData[i][oc('Teams')], teams);
+    if (!memberOf.length) continue;
+    if (opts.previewTo && sent.length) break;
+
+    let token = oData[i][oc('Token')];
+    if (!token) {
+      token = Utilities.getUuid();
+      owners.getRange(i + 1, oc('Token') + 1).setValue(token);
+    }
+    const link = `${baseUrl}?token=${token}`;
+    const doneUrl = makeDoneUrl_(baseUrl, token);
+
+    let text = `Hi ${name},\n\nHere's everything still open on your team${memberOf.length > 1 ? 's' : ''}.\n`;
+    let html = `<p>Hi ${escapeHtml_(name)},</p><p>Here's everything still open on your team${memberOf.length > 1 ? 's' : ''}.</p>`;
+    let total = 0;
+
+    memberOf.forEach(teamName => {
+      const people = byTeam[teamName] || {};
+      const peopleNames = Object.keys(people).sort((a, b) => (a === name ? -1 : b === name ? 1 : a.localeCompare(b)));
+      const count = peopleNames.reduce((n, p) => n + people[p].length, 0);
+      total += count;
+      text += `\n${teamName} (${count} open)\n`;
+      html += `<h3 style="margin:18px 0 4px;">${escapeHtml_(teamName)} <span style="color:#888; font-weight:normal; font-size:0.8em;">${count} open</span></h3>`;
+      if (!count) { text += '- Nothing open. Nice.\n'; html += '<p>Nothing open. Nice.</p>'; return; }
+
+      let shown = 0, hidden = 0;
+      peopleNames.forEach(p => {
+        const items = people[p];
+        const room = Math.max(0, MAX_PER_TEAM - shown);
+        const list = items.slice(0, room);
+        hidden += items.length - list.length;
+        if (!list.length) return;
+        shown += list.length;
+        const mine = p === name;
+        text += `${mine ? 'You' : p}:\n${list.map(it => plainItemLine_({ id: it.id, task: withoutTag_(it.task) }, ` (${it.status})`)).join('\n')}\n`;
+        html += `<p style="margin:10px 0 2px;"><strong>${mine ? 'You' : escapeHtml_(p)}</strong></p>`;
+        html += mine
+          ? buildItemsListHtml_(list, it => `${escapeHtml_(withoutTag_(it.task))} (${escapeHtml_(it.status)})`, doneUrl, true)
+          : '<ul style="margin:4px 0 12px; padding-left:20px;">' + list.map(it => `<li>${escapeHtml_(withoutTag_(it.task))} <span style="color:#888;">(${escapeHtml_(it.status)})</span></li>`).join('') + '</ul>';
+      });
+      if (hidden) { text += `...and ${hidden} more on the ${teamName} tab.\n`; html += `<p style="color:#888;">...and ${hidden} more on the ${escapeHtml_(teamName)} tab.</p>`; }
+    });
+
+    const tab = memberOf[0].toLowerCase();
+    text += `\nOpen your checklist and team tab: ${link}&tab=${encodeURIComponent(tab)}`;
+    html += `<p>Open your checklist and team tab: <a href="${link}&tab=${encodeURIComponent(tab)}">${escapeHtml_(link)}</a></p>`;
+
+    MailApp.sendEmail({
+      to: opts.previewTo || email,
+      subject: `${opts.previewTo ? `[PREVIEW as ${name}] ` : ''}Your team this week: ${total} open`,
+      body: text, htmlBody: html
+    });
+    sent.push(name);
+  }
+  return sent;
+}
