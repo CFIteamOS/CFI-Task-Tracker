@@ -64,9 +64,40 @@ function quarterOrder_(label) {
   return Number(m[2]) * 4 + Math.max(0, QUARTER_MONTH_GROUPS.indexOf(m[1]));
 }
 
+// Opening the OKR workbook is slow (a big separate spreadsheet), and every page
+// load and tab click needs it. Keep the parsed result for 10 minutes; edits to
+// the OKR sheet show up within that time. Split into chunks because one cache
+// entry is limited to 100KB.
+const OKR_CACHE_SECONDS = 600;
+function cachedJson_(key, loader) {
+  if (typeof CacheService === 'undefined') return loader();
+  const cache = CacheService.getScriptCache();
+  try {
+    const n = Number(cache.get(key + ':n'));
+    if (n > 0) {
+      const parts = [];
+      for (let i = 0; i < n; i++) parts.push(cache.get(key + ':' + i));
+      if (parts.every(p => p !== null && p !== undefined)) return JSON.parse(parts.join(''));
+    }
+  } catch (err) { /* fall through to a fresh read */ }
+  const value = loader();
+  try {
+    const text = JSON.stringify(value), size = 90000, put = {};
+    let n = 0;
+    for (let i = 0; i < text.length; i += size) put[key + ':' + (n++)] = text.slice(i, i + size);
+    put[key + ':n'] = String(n);
+    cache.putAll(put, OKR_CACHE_SECONDS);
+  } catch (err) { /* too big or cache unavailable: just skip caching */ }
+  return value;
+}
+
 // Reads the master tab by header name (row 1 holds column numbers, row 2 the
 // headers). Returns { rows, quarters } where each row is plain data.
 function readOkrRows_(workbookId) {
+  return cachedJson_('okrrows:' + workbookId, () => readOkrRowsUncached_(workbookId));
+}
+
+function readOkrRowsUncached_(workbookId) {
   const wb = SpreadsheetApp.openById(workbookId);
   const sheet = wb.getSheetByName(OKR_TAB_NAME);
   if (!sheet) throw new Error(`no tab named "${OKR_TAB_NAME}"`);
@@ -141,6 +172,10 @@ function ownerEmailOf_(found) {
 // Reads the Master Employee List tab of the same workbook: who everyone is,
 // who their manager is, and whether they are in this cycle.
 function readMasterList_(workbookId) {
+  return cachedJson_('master:' + workbookId, () => readMasterListUncached_(workbookId));
+}
+
+function readMasterListUncached_(workbookId) {
   const wb = SpreadsheetApp.openById(workbookId);
   const sheet = wb.getSheetByName('Master Employee List_Raw Data');
   if (!sheet) return [];

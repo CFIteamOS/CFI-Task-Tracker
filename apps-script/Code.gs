@@ -384,6 +384,8 @@ function scanMoMEmails() {
   // fires once per item. The scan still logs to Unmatched exactly as before.
   const alreadyLogged = getUnmatchedKeySet_(ss);
   const newlyUnmatched = [];
+  const noteIds = loadMomNoteIds_(ss);
+  const newNotes = [];
 
   const threads = GmailApp.search(getMomSearchQuery_());
   const newRows = [];
@@ -396,6 +398,7 @@ function scanMoMEmails() {
       const momDate = message.getDate();
       const body = message.getPlainBody();
       const actions = parseActionsSection_(body);
+      try { const nr = momNotesRow_(message, meetingTitle, momDate, body, actions.length, noteIds); if (nr) newNotes.push(nr); } catch (err) { /* notes are extra: never stop tasks being filed */ }
 
       actions.forEach((action, idx) => {
         const sourceKey = `${message.getId()}:${idx}`;
@@ -437,6 +440,8 @@ function scanMoMEmails() {
   if (newRows.length) {
     tracker.getRange(tracker.getLastRow() + 1, 1, newRows.length, headerRow.length).setValues(newRows);
   }
+
+  try { appendMomNotes_(ss, newNotes); } catch (err) { Logger.log('MoM notes not saved: ' + err); }
 
   // Last, so a failure to email can never stop the tasks above being filed.
   if (newlyUnmatched.length) notifyAdminOfUnmatched_(newlyUnmatched);
@@ -1261,6 +1266,7 @@ function doGet(e) {
   const action = e.parameter.action;
   if (action === 'getTasks') return jsonOut_(getTasksForToken_(e.parameter.token));
   if (action === 'getTeam') return jsonOut_(getTeamView_(e.parameter.token, e.parameter.team));
+  if (action === 'getOrg') return jsonOut_(getOrgView_(e.parameter.token));
   if (action === 'getOkrs') return jsonOut_(getOkrsForToken_(e.parameter.token, e.parameter.quarter));
   if (action === 'getAssessment') return jsonOut_(getAssessment_(e.parameter.token));
   if (action === 'getTeamAssessments') return jsonOut_(getTeamAssessments_(e.parameter.token));
@@ -1375,7 +1381,7 @@ function getTasksForToken_(token) {
   const teamsCol = getHeaderRow_(ownersSheet).indexOf('Teams');
   const cell = teamsCol === -1 ? '' : ownersSheet.getRange(found.row, teamsCol + 1).getValue();
   const teams = teamNamesFromCell_(cell, loadTeams_(ss));
-  return { owner: ownerName, tasks, teams, okrs: okrTabEnabledFor_(found), assessment: assessmentInfoFor_(found) };
+  return { owner: ownerName, tasks, teams, org: true, okrs: okrTabEnabledFor_(found), assessment: assessmentInfoFor_(found) };
 }
 
 function updateStatus_(payload) {

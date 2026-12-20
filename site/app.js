@@ -304,9 +304,10 @@ async function init() {
 
 function setupTabs(data, token) {
   const nav = document.getElementById('tabs');
-  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws'), okrs: document.getElementById('viewOkrs'), assess: document.getElementById('viewAssess'), mgr: document.getElementById('viewMgr') };
+  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws'), okrs: document.getElementById('viewOkrs'), org: document.getElementById('viewOrg'), assess: document.getElementById('viewAssess'), mgr: document.getElementById('viewMgr') };
   const tabs = [{ key: 'mine', label: 'My tasks' }]
     .concat((data.teams || []).map(t => ({ key: 'team:' + t, label: t, team: t })))
+    .concat(data.org ? [{ key: 'org', label: 'Organization' }] : [])
     .concat(data.okrs ? [{ key: 'okrs', label: 'OKRs' }] : [])
     .concat(data.assessment && data.assessment.quarter ? [{ key: 'assessment', label: 'Assessment' }] : [])
     .concat(data.assessment && data.assessment.quarter && data.assessment.isManager ? [{ key: 'team-assessment', label: 'Team assessment' }] : [])
@@ -326,14 +327,19 @@ function setupTabs(data, token) {
     views.team.style.display = tab.team ? '' : 'none';
     views.pws.style.display = tab.key === 'pws' ? '' : 'none';
     views.okrs.style.display = tab.key === 'okrs' ? '' : 'none';
+    views.org.style.display = tab.key === 'org' ? '' : 'none';
     views.assess.style.display = tab.key === 'assessment' ? '' : 'none';
     views.mgr.style.display = tab.key === 'team-assessment' ? '' : 'none';
     document.getElementById('subtitle').style.display = tab.key === 'mine' ? '' : 'none';
     if (tab.team) renderTeamTab(views.team, token, tab.team);
     if (tab.key === 'pws') renderPwsTab(views.pws, token);
-    if (tab.key === 'okrs') renderOkrsTab(views.okrs, token);
-    if (tab.key === 'assessment') renderAssessTab(views.assess, token);
-    if (tab.key === 'team-assessment') renderMgrTab(views.mgr, token);
+    // Tabs that were loaded in the last minute are shown as they are instead of refetching.
+    const stale = v => !v._at || Date.now() - v._at > 60000;
+    const load = (v, fn) => { if (stale(v)) { v._at = Date.now(); fn(); } };
+    if (tab.key === 'org') load(views.org, () => renderOrgTab(views.org, token));
+    if (tab.key === 'okrs') load(views.okrs, () => renderOkrsTab(views.okrs, token));
+    if (tab.key === 'assessment') load(views.assess, () => renderAssessTab(views.assess, token));
+    if (tab.key === 'team-assessment') load(views.mgr, () => renderMgrTab(views.mgr, token));
     const url = new URL(window.location.href);
     if (tab.key === 'mine') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab.key.replace('team:', '').toLowerCase());
     history.replaceState(null, '', url);
@@ -478,6 +484,66 @@ async function renderOkrsTab(root, token, quarter) {
       root.appendChild(el('h3', { text: b.brand + ' - other OKRs' }));
       b.okrs.forEach(o => root.appendChild(okrCard(o)));
     });
+  });
+}
+
+// ---------- organization view ----------
+
+async function renderOrgTab(root, token) {
+  root.innerHTML = '<div class="loading">Loading what is happening across the company...</div>';
+  let d;
+  try { d = await callApi({ action: 'getOrg', token }); }
+  catch (err) { root.innerHTML = '<div class="error">Could not reach the server. Check your connection and try again.</div>'; return; }
+  if (d.error) { root.innerHTML = '<div class="error">' + escapeHtml(d.error) + '</div>'; return; }
+  root.innerHTML = '';
+  const t = d.totals;
+
+  root.appendChild(el('h2', { class: 'okr-quarter', text: 'Across the company' }));
+  const stats = el('div', { class: 'org-stats' });
+  [[t.meetings, 'meetings (last ' + d.days + ' days)'], [t.newRecent, 'new tasks (last ' + d.days + ' days)'], [t.doneRecent, 'done (last ' + d.days + ' days)'],
+   [t.open, 'open now'], [t.blocked, 'blocked'], [t.stale, 'no update in 2+ weeks']].forEach(s => {
+    const box = el('div', { class: 'org-stat' });
+    box.appendChild(el('div', { class: 'org-stat-n', text: String(s[0]) }));
+    box.appendChild(el('div', { class: 'org-stat-l', text: s[1] }));
+    stats.appendChild(box);
+  });
+  root.appendChild(stats);
+
+  root.appendChild(el('h3', { text: 'By brand and team' }));
+  if (!d.brands.length) root.appendChild(el('div', { class: 'empty', text: 'Nothing yet.' }));
+  d.brands.forEach(b => {
+    const card = el('div', { class: 'task team-task' });
+    card.appendChild(el('div', { class: 'task-title', text: b.brand }));
+    card.appendChild(el('div', { class: 'task-meta', text: b.open + ' open - ' + b.doneRecent + ' done - ' + b.newRecent + ' new'
+      + (b.blocked ? ' - ' + b.blocked + ' blocked' : '') + (b.stale ? ' - ' + b.stale + ' quiet for 2+ weeks' : '') }));
+    root.appendChild(card);
+  });
+
+  root.appendChild(el('h3', { text: 'From the meetings' }));
+  if (!d.notes.length) root.appendChild(el('div', { class: 'empty', text: 'No minutes recorded yet. They appear as new MoMs arrive.' }));
+  d.notes.forEach(n => {
+    const card = el('div', { class: 'task okr-card' });
+    card.appendChild(el('div', { class: 'task-title', text: n.meeting }));
+    card.appendChild(el('div', { class: 'task-meta', text: new Date(n.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + ' - ' + n.actionCount + ' action' + (n.actionCount === 1 ? '' : 's') }));
+    const list = (label, items) => {
+      if (!items.length) return;
+      card.appendChild(el('div', { class: 'assess-label', text: label }));
+      const ul = el('ul', { class: 'okr-initiatives' });
+      items.forEach(i => ul.appendChild(el('li', { text: i })));
+      card.appendChild(ul);
+    };
+    list('Decisions', n.decisions);
+    list('Slide changes', n.slides);
+    root.appendChild(card);
+  });
+
+  root.appendChild(el('h3', { text: 'Recently done' }));
+  if (!d.done.length) root.appendChild(el('div', { class: 'empty', text: 'Nothing marked done in the last ' + d.days + ' days.' }));
+  d.done.forEach(x => {
+    const card = el('div', { class: 'task team-task' });
+    card.appendChild(el('div', { class: 'task-title', text: x.task }));
+    card.appendChild(el('div', { class: 'task-meta', text: x.brand + ' - ' + x.owner + ' - ' + new Date(x.doneAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) }));
+    root.appendChild(card);
   });
 }
 

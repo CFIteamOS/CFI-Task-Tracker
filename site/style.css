@@ -792,3 +792,8 @@ tr.row-new td:first-child {
 .assess-msg { min-height: 1.2em; color: var(--muted); }
 .assess-msg.bad { color: #dc2626; }
 @media print { .brand-header, .tabs, .assess-actions, .small-btn, .theme-toggle { display: none !important; } body { background: #fff; color: #000; } }
+
+.org-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0 18px; }
+.org-stat { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.org-stat-n { font-size: 1.6rem; font-weight: 700; }
+.org-stat-l { color: var(--muted); font-size: 0.8rem; }

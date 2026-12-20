@@ -184,6 +184,15 @@ Done / In progress / Blocked buttons). Someone on two teams gets one email with
 a section per team. Only invited (Pilot) members receive it, never on a
 weekend. **Task Tracker → Preview team digest (to me only)** shows it first.
 
+## Organization tab (everyone, read-only)
+
+Shows what is happening across the company, built from the whole MoM rather
+than just its Decisions: meetings held, new/done/open/blocked/quiet tasks by
+brand and team, each recent meeting's **Decisions** and **Slide Additions**
+(saved by the scan into the *MoM Notes* sheet), and what got done lately. It
+shows counts, not anyone's list of open or blocked tasks. MoMs already in the
+mailbox are picked up by the next scan.
+
 ## OKRs tab (read-only)
 
 People with **AssessPilot** ticked (Owners sheet) get an **OKRs** tab showing, for every quarter in the workbook
