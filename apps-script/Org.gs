@@ -84,10 +84,19 @@ function buildOrgView_(notes, ideas) {
   return { ideas: shownIdeas, brands, decisions };
 }
 
+// For now only people in the AssessPilot group see it. To open it to everyone,
+// make this return true.
+function orgTabEnabledFor_(found) {
+  const email = ownerEmailOf_(found);
+  return !!email && assessPilotEmails_(getSpreadsheet_()).has(email);
+}
+
 function getOrgView_(token) {
   if (!token) return { error: 'Missing token' };
   const ss = getSpreadsheet_();
-  if (!findOwnerByToken_(ss, token)) return { error: 'Invalid token' };
+  const found = findOwnerByToken_(ss, token);
+  if (!found) return { error: 'Invalid token' };
+  if (!orgTabEnabledFor_(found)) return { error: 'Not available yet' };
 
   const nSheet = ensureSheet_(ss, MOM_NOTES_SHEET, MOM_NOTES_HEADERS);
   const nv = nSheet.getDataRange().getValues();

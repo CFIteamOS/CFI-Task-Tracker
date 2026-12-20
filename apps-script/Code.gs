@@ -1381,7 +1381,7 @@ function getTasksForToken_(token) {
   const teamsCol = getHeaderRow_(ownersSheet).indexOf('Teams');
   const cell = teamsCol === -1 ? '' : ownersSheet.getRange(found.row, teamsCol + 1).getValue();
   const teams = teamNamesFromCell_(cell, loadTeams_(ss));
-  return { owner: ownerName, tasks, teams, org: true, okrs: okrTabEnabledFor_(found), assessment: assessmentInfoFor_(found) };
+  return { owner: ownerName, tasks, teams, org: orgTabEnabledFor_(found), okrs: okrTabEnabledFor_(found), assessment: assessmentInfoFor_(found) };
 }
 
 function updateStatus_(payload) {
