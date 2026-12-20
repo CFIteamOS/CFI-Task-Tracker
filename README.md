@@ -186,12 +186,12 @@ weekend. **Task Tracker → Preview team digest (to me only)** shows it first.
 
 ## Organization tab (everyone, read-only)
 
-Shows what is happening across the company, built from the whole MoM rather
-than just its Decisions: meetings held, new/done/open/blocked/quiet tasks by
-brand and team, each recent meeting's **Decisions** and **Slide Additions**
-(saved by the scan into the *MoM Notes* sheet), and what got done lately. It
-shows counts, not anyone's list of open or blocked tasks. MoMs already in the
-mailbox are picked up by the next scan.
+Shows **ideas floated in meetings**, filterable by brand, with the decisions and
+slide changes from recent MoMs underneath. Ideas are not in the MoM emails, so
+they live in the *Ideas* sheet (Date | Meeting | Brand | Idea | Context; blank
+Brand means company-wide) and can be typed or pasted in. Decisions and slide
+changes are saved by the mail scan into the *MoM Notes* sheet. The tab shows no
+totals and nobody's task lists.
 
 ## OKRs tab (read-only)
 

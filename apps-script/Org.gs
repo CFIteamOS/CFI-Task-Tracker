@@ -1,16 +1,11 @@
 /**
- * Organization view: what is happening across the company, built from the
- * whole MoM (actions, decisions, slide additions) plus how the tasks are
- * moving. Visible to everyone with a checklist link, read-only.
- *
- * It shows summaries and what got done, not a list of each person's open or
- * blocked tasks: those stay on the person's own checklist and their team tab.
+ * Organization view: ideas that were floated in meetings, plus the decisions
+ * and slide changes from the MoMs. Visible to everyone with a checklist link,
+ * read-only. It never shows anyone's task lists.
  */
 
 const MOM_NOTES_SHEET = 'MoM Notes';
 const MOM_NOTES_HEADERS = ['MessageId', 'Meeting', 'MoM Date', 'Decisions', 'Slides', 'ActionCount'];
-const ORG_RECENT_DAYS = 14;
-const ORG_STALE_DAYS = 14;
 const ORG_NOTES_DAYS = 45;
 
 // The bullets under a "[Heading]" line of a MoM. Same tolerance as the actions
@@ -63,48 +58,30 @@ function appendMomNotes_(ss, rows) {
 
 function daysAgoDate_(n) { return new Date(now_().getTime() - n * 86400000); }
 
-// Pure: builds the view from plain rows so it can be tested without sheets.
-// tasks: [{task, owner, status, doneAt, lastUpdated, momDate}], notes: [{meeting, date, decisions[], slides[], actionCount}]
-function buildOrgView_(tasks, notes, teams) {
-  const recentCut = daysAgoDate_(ORG_RECENT_DAYS), staleCut = daysAgoDate_(ORG_STALE_DAYS), notesCut = daysAgoDate_(ORG_NOTES_DAYS);
+// Ideas that were floated in meetings. These are not in the MoM emails (a MoM
+// only records decisions and actions), so they live in their own sheet, one
+// row per idea: Date | Meeting | Brand | Idea | Context. They can be typed in
+// by hand or pasted in; Brand may be blank for company-wide ideas.
+const IDEAS_SHEET = 'Ideas';
+const IDEAS_HEADERS = ['Date', 'Meeting', 'Brand', 'Idea', 'Context'];
+const IDEAS_DAYS = 90;
+
+// Pure: rows -> what the page shows. Newest first, recent ones only.
+// ideas: [{date, meeting, brand, idea, context}], notes as saved by the scan.
+function buildOrgView_(notes, ideas) {
   const asDate = v => (v instanceof Date ? v : (v ? new Date(v) : null));
-  const brands = {};
-  const bucket = name => brands[name] || (brands[name] = { brand: name, open: 0, blocked: 0, stale: 0, doneRecent: 0, newRecent: 0 });
-  const done = [];
-  let open = 0, blocked = 0, stale = 0, doneRecent = 0, newRecent = 0;
-
-  tasks.forEach(t => {
-    const b = bucket(groupOfTask_(t.task, teams));
-    const isDone = t.status === 'Done';
-    const doneAt = asDate(t.doneAt) || asDate(t.lastUpdated);
-    const created = asDate(t.momDate);
-    if (created && created >= recentCut) { b.newRecent++; newRecent++; }
-    if (isDone) {
-      if (doneAt && doneAt >= recentCut) {
-        b.doneRecent++; doneRecent++;
-        done.push({ task: withoutTag_(t.task), brand: b.brand, owner: t.owner, doneAt });
-      }
-      return;
-    }
-    b.open++; open++;
-    if (t.status === 'Blocked') { b.blocked++; blocked++; }
-    const upd = asDate(t.lastUpdated) || created;
-    if (upd && upd < staleCut) { b.stale++; stale++; }
-  });
-
-  const recentNotes = notes
-    .filter(n => { const d = asDate(n.date); return d && d >= notesCut; })
+  const ideaCut = daysAgoDate_(IDEAS_DAYS), notesCut = daysAgoDate_(ORG_NOTES_DAYS);
+  const shownIdeas = ideas
+    .filter(i => String(i.idea || '').trim() && (() => { const d = asDate(i.date); return !d || isNaN(d) || d >= ideaCut; })())
+    .sort((a, b) => (asDate(b.date) || 0) - (asDate(a.date) || 0))
+    .map(i => { const d = asDate(i.date); return { date: d && !isNaN(d) ? d.toISOString() : '', meeting: String(i.meeting || ''), brand: String(i.brand || '').trim() || 'Company-wide', idea: String(i.idea).trim(), context: String(i.context || '').trim() }; });
+  const decisions = notes
+    .filter(n => { const d = asDate(n.date); return d && d >= notesCut && (n.decisions.length || n.slides.length); })
     .sort((a, b) => asDate(b.date) - asDate(a.date))
-    .map(n => ({ meeting: n.meeting, date: asDate(n.date).toISOString(), decisions: n.decisions, slides: n.slides, actionCount: n.actionCount }));
-
-  return {
-    days: ORG_RECENT_DAYS,
-    totals: { open, blocked, stale, doneRecent, newRecent, meetings: recentNotes.filter(n => asDate(n.date) >= recentCut).length },
-    brands: Object.keys(brands).map(k => brands[k]).filter(b => b.open || b.doneRecent || b.newRecent)
-      .sort((a, b) => (b.open + b.doneRecent) - (a.open + a.doneRecent)),
-    notes: recentNotes.slice(0, 20),
-    done: done.sort((a, b) => b.doneAt - a.doneAt).slice(0, 25).map(d => ({ task: d.task, brand: d.brand, owner: d.owner, doneAt: d.doneAt.toISOString() }))
-  };
+    .slice(0, 15)
+    .map(n => ({ meeting: n.meeting, date: asDate(n.date).toISOString(), decisions: n.decisions, slides: n.slides }));
+  const brands = Array.from(new Set(shownIdeas.map(i => i.brand))).sort();
+  return { ideas: shownIdeas, brands, decisions };
 }
 
 function getOrgView_(token) {
@@ -112,19 +89,15 @@ function getOrgView_(token) {
   const ss = getSpreadsheet_();
   if (!findOwnerByToken_(ss, token)) return { error: 'Invalid token' };
 
-  const tracker = ensureSheet_(ss, TRACKER_SHEET, TRACKER_HEADERS);
-  const v = tracker.getDataRange().getValues();
-  const c = n => v[0].indexOf(n);
-  const tasks = [];
-  for (let i = 1; i < v.length; i++) {
-    if (!v[i][c('TaskID')]) continue;
-    tasks.push({ task: String(v[i][c('Task')] || ''), owner: v[i][c('Owner')], status: v[i][c('Status')], doneAt: v[i][c('DoneAt')], lastUpdated: v[i][c('Last Updated')], momDate: v[i][c('MoM Date')] });
-  }
   const nSheet = ensureSheet_(ss, MOM_NOTES_SHEET, MOM_NOTES_HEADERS);
   const nv = nSheet.getDataRange().getValues();
   const notes = [];
   for (let i = 1; i < nv.length; i++) {
-    notes.push({ meeting: nv[i][1], date: nv[i][2], decisions: String(nv[i][3] || '').split('\n').filter(Boolean), slides: String(nv[i][4] || '').split('\n').filter(Boolean), actionCount: Number(nv[i][5]) || 0 });
+    notes.push({ meeting: nv[i][1], date: nv[i][2], decisions: String(nv[i][3] || '').split('\n').filter(Boolean), slides: String(nv[i][4] || '').split('\n').filter(Boolean) });
   }
-  return buildOrgView_(tasks, notes, loadTeams_(ss));
+  const iSheet = ensureSheet_(ss, IDEAS_SHEET, IDEAS_HEADERS);
+  const iv = iSheet.getDataRange().getValues();
+  const ideas = [];
+  for (let i = 1; i < iv.length; i++) ideas.push({ date: iv[i][0], meeting: iv[i][1], brand: iv[i][2], idea: iv[i][3], context: iv[i][4] });
+  return buildOrgView_(notes, ideas);
 }
