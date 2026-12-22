@@ -304,8 +304,9 @@ async function init() {
 
 function setupTabs(data, token) {
   const nav = document.getElementById('tabs');
-  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws'), okrs: document.getElementById('viewOkrs'), org: document.getElementById('viewOrg'), assess: document.getElementById('viewAssess'), mgr: document.getElementById('viewMgr') };
+  const views = { mine: document.getElementById('viewMine'), team: document.getElementById('viewTeam'), pws: document.getElementById('viewPws'), okrs: document.getElementById('viewOkrs'), org: document.getElementById('viewOrg'), assess: document.getElementById('viewAssess'), mgr: document.getElementById('viewMgr'), goals: document.getElementById('viewGoals') };
   const tabs = [{ key: 'mine', label: 'My tasks' }]
+    .concat(data.goals ? [{ key: 'goals', label: 'Goals' }] : [])
     .concat((data.teams || []).map(t => ({ key: 'team:' + t, label: t, team: t })))
     .concat(data.org ? [{ key: 'org', label: 'Organization' }] : [])
     .concat(data.okrs ? [{ key: 'okrs', label: 'OKRs' }] : [])
@@ -323,6 +324,8 @@ function setupTabs(data, token) {
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    views.goals.style.display = tab.key === 'goals' ? '' : 'none';
+    document.body.classList.toggle('goals-wide', tab.key === 'goals');
     views.mine.style.display = tab.key === 'mine' ? '' : 'none';
     views.team.style.display = tab.team ? '' : 'none';
     views.pws.style.display = tab.key === 'pws' ? '' : 'none';
@@ -336,6 +339,7 @@ function setupTabs(data, token) {
     // Tabs that were loaded in the last minute are shown as they are instead of refetching.
     const stale = v => !v._at || Date.now() - v._at > 60000;
     const load = (v, fn) => { if (stale(v)) { v._at = Date.now(); fn(); } };
+    if (tab.key === 'goals') load(views.goals, () => renderGoalsTab(views.goals, token));
     if (tab.key === 'org') load(views.org, () => renderOrgTab(views.org, token));
     if (tab.key === 'okrs') load(views.okrs, () => renderOkrsTab(views.okrs, token));
     if (tab.key === 'assessment') load(views.assess, () => renderAssessTab(views.assess, token));

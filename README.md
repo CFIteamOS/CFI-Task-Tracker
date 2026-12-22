@@ -358,3 +358,10 @@ system has already picked up on its own.
 - Concurrent checklist updates are serialized with `LockService` to avoid two
   people's edits clobbering each other in the Sheet.
 
+
+## Goals tab
+
+Sales against target by brand and quarter. Each brand opens into its cities: sales, the tasks and ideas that name the city, and issues found (behind target, sales falling, blocked, stale or ownerless tasks). City targets go in the Target column of the city rows. Visible only to people ticked in the Owners "GoalsView" column.
+
+1. Task Tracker menu > Set up Goals tab, then tick GoalsView.
+2. Import the goals CSV into the "Goals" sheet (columns Brand, City, Month, Target, Actual, AsOf; amounts in Rs lakh). Never commit the data: this repo is public.

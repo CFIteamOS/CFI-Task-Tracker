@@ -63,7 +63,7 @@ const TRACKER_HEADERS = [
 // assessment (tabs, saving, being reviewed, being emailed about it).
 // Both are looked up by header name elsewhere, so only their order here matters
 // for a brand-new sheet.
-const OWNERS_HEADERS = ['Name', 'Email', 'Token', 'WelcomeSent', 'Pilot', 'LastSeen', 'Teams', 'LastReminded', 'AssessPilot'];
+const OWNERS_HEADERS = ['Name', 'Email', 'Token', 'WelcomeSent', 'Pilot', 'LastSeen', 'Teams', 'LastReminded', 'AssessPilot', 'GoalsView'];
 const UNMATCHED_HEADERS = ['Name Tag', 'Task', 'Meeting', 'MoM Date', 'Seen At'];
 const COMMENTS_HEADERS = ['TaskID', 'Author', 'Text', 'Timestamp', 'CommentID'];
 
@@ -939,6 +939,7 @@ function onOpen() {
     .addItem('Open assessment...', 'openAssessment')
     .addItem('Close assessment', 'closeAssessment')
     .addItem('Build assessment report', 'buildAssessmentReport')
+    .addItem('Set up Goals tab', 'setUpGoals')
     .addItem('Generate missing tokens', 'generateMissingTokens')
     .addItem('Ignore a MoM email...', 'ignoreMomSubject')
     .addItem('Change admin password...', 'changeAdminPassword')
@@ -1267,6 +1268,7 @@ function doGet(e) {
   if (action === 'getTasks') return jsonOut_(getTasksForToken_(e.parameter.token));
   if (action === 'getTeam') return jsonOut_(getTeamView_(e.parameter.token, e.parameter.team));
   if (action === 'getOrg') return jsonOut_(getOrgView_(e.parameter.token));
+  if (action === 'getGoals') return jsonOut_(getGoals_(e.parameter.token, e.parameter.quarter));
   if (action === 'getOkrs') return jsonOut_(getOkrsForToken_(e.parameter.token, e.parameter.quarter));
   if (action === 'getAssessment') return jsonOut_(getAssessment_(e.parameter.token));
   if (action === 'getTeamAssessments') return jsonOut_(getTeamAssessments_(e.parameter.token));
@@ -1381,7 +1383,7 @@ function getTasksForToken_(token) {
   const teamsCol = getHeaderRow_(ownersSheet).indexOf('Teams');
   const cell = teamsCol === -1 ? '' : ownersSheet.getRange(found.row, teamsCol + 1).getValue();
   const teams = teamNamesFromCell_(cell, loadTeams_(ss));
-  return { owner: ownerName, tasks, teams, org: orgTabEnabledFor_(found), okrs: okrTabEnabledFor_(found), assessment: assessmentInfoFor_(found) };
+  return { owner: ownerName, tasks, teams, org: orgTabEnabledFor_(found), okrs: okrTabEnabledFor_(found), assessment: assessmentInfoFor_(found), goals: goalsTabEnabledFor_(found) };
 }
 
 function updateStatus_(payload) {

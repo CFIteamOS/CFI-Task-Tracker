@@ -1,0 +1,88 @@
+/* Goals tab. Colours come from the theme variables in style.css. */
+body.goals-wide .wrap { max-width: 1040px; }
+
+.g-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.g-pill { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px; padding: 6px 16px; font: inherit; cursor: pointer; }
+.g-pill.on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+
+.g-good { --tone: var(--done); }
+.g-warn { --tone: var(--progress); }
+.g-bad { --tone: var(--blocked); }
+.g-none { --tone: var(--muted); }
+
+.g-ring circle { fill: none; stroke-width: 11; }
+.g-ring-track { stroke: var(--border); }
+.g-ring-fill { stroke: var(--tone); stroke-linecap: round; }
+.g-ring-text { fill: currentColor; font-size: 19px; font-weight: 700; text-anchor: middle; }
+
+.g-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; background: linear-gradient(135deg, #10286b, #1d3f99); color: #fff; border-radius: 18px; padding: 22px; box-shadow: var(--shadow-hover); }
+.g-hero .g-ring-track { stroke: rgba(255, 255, 255, 0.18); }
+.g-hero .g-ring-fill { stroke: #fff; }
+.g-hero-words { flex: 1 1 240px; }
+.g-hero-title { font-size: 22px; font-weight: 700; }
+.g-hero-money { font-size: 16px; margin: 4px 0 8px; }
+.g-hero-sub { font-size: 13px; opacity: 0.8; }
+.g-hero-chart { flex: 0 1 260px; min-width: 200px; }
+.g-hero .g-col { fill: #fff; }
+.g-hero .g-col-target { fill: rgba(255, 255, 255, 0.14); stroke: rgba(255, 255, 255, 0.45); }
+.g-hero .g-col-label { fill: #fff; }
+
+.g-columns { width: 100%; max-height: 130px; display: block; }
+.g-col { fill: var(--tone); }
+.g-col-target { fill: var(--border); }
+.g-col-label { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+
+.g-h { margin: 22px 0 10px; font-size: 15px; }
+.g-attention { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.g-alert { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--card); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--blocked); border-radius: 10px; padding: 10px 12px; font: inherit; cursor: pointer; }
+.g-alert span { font-size: 13px; color: var(--muted); }
+
+.g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.g-card { display: flex; flex-direction: column; gap: 10px; text-align: left; background: var(--card); color: var(--text); border: 1px solid var(--border); border-top: 5px solid var(--tone, var(--muted)); border-radius: 14px; padding: 14px; font: inherit; cursor: pointer; box-shadow: var(--shadow); transition: transform 0.15s, box-shadow 0.15s; }
+.g-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+.g-card.on { outline: 2px solid var(--accent); }
+.g-edge-good { --tone: var(--done); }
+.g-edge-warn { --tone: var(--progress); }
+.g-edge-bad { --tone: var(--blocked); }
+.g-edge-none { --tone: var(--muted); }
+.g-card-top { display: flex; justify-content: space-between; gap: 8px; }
+.g-card-name { font-size: 16px; font-weight: 700; }
+.g-card-money { font-size: 13px; color: var(--muted); margin: 2px 0 6px; }
+/* Ring and column colours follow the element's own status, not the card edge. */
+.g-card .g-ring.g-good, .g-card .g-col.g-good, .g-chip.g-good { --tone: var(--done); }
+.g-card .g-ring.g-warn, .g-card .g-col.g-warn, .g-chip.g-warn { --tone: var(--progress); }
+.g-card .g-ring.g-bad, .g-card .g-col.g-bad, .g-chip.g-bad { --tone: var(--blocked); }
+.g-chip { display: inline-block; background: var(--tone); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+
+.g-follow-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.g-track { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+.g-track i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+
+.g-detail { margin-top: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: var(--shadow); }
+.g-detail-head { display: flex; align-items: center; gap: 10px; }
+.g-detail h3 { margin: 0; }
+.g-detail h4 { margin: 18px 0 8px; }
+.g-t-good { color: var(--done); }
+.g-t-warn { color: var(--progress); }
+.g-t-bad { color: var(--blocked); }
+.g-t-none { color: var(--muted); }
+.g-col-due { stroke: currentColor; stroke-width: 2; stroke-dasharray: 4 3; }
+.g-more { margin-top: 10px; }
+.g-detail h5 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+.g-city { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; padding: 0 12px; }
+.g-city-issue { border-left: 4px solid var(--blocked); }
+.g-city summary { cursor: pointer; padding: 10px 0; }
+.g-city-line { display: inline-grid; grid-template-columns: minmax(90px, 130px) 80px 120px 130px 1fr; gap: 10px; align-items: baseline; width: calc(100% - 22px); vertical-align: top; font-size: 13px; }
+.g-city-line b { font-size: 15px; }
+.g-line-wide { grid-template-columns: 1fr auto; }
+.g-city-line { grid-template-columns: minmax(90px, 130px) 80px 120px 170px 1fr; }
+.g-count { color: var(--muted); text-align: right; }
+.g-trend { font-weight: 600; white-space: nowrap; }
+.g-issue { margin: 4px 0 0 18px; font-size: 13px; color: var(--blocked); font-weight: 600; }
+.g-issue::before { content: "! "; }
+.g-talk { padding: 0 0 12px 18px; }
+.g-task { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.g-task small, .g-none-yet { color: var(--muted); font-size: 13px; }
+.g-task-blocked { border-left: 3px solid var(--blocked); padding-left: 8px; }
+.g-idea { border-left: 3px solid var(--revised); padding-left: 8px; }
+@media (max-width: 640px) { .g-city-line { grid-template-columns: 1fr 1fr; } .g-count { text-align: left; } }
